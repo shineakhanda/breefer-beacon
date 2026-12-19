@@ -450,4 +450,43 @@ describe('@breefer/server integration', () => {
     await app.close();
     storage.close();
   });
+
+  it('lists workflow templates and creates a runnable workflow from one', async () => {
+    const { app, storage } = await setupTestServer();
+
+    const listRes = await app.inject({ method: 'GET', url: '/api/templates' });
+    expect(listRes.statusCode).toBe(200);
+    const templates = listRes.json().items as Array<{ id: string; nodeCount: number }>;
+    expect(templates.length).toBeGreaterThanOrEqual(5);
+    expect(templates.some((t) => t.id === 'ai-daily-digest')).toBe(true);
+
+    for (const template of templates) {
+      const createRes = await app.inject({
+        method: 'POST',
+        url: `/api/templates/${template.id}/create`,
+        payload: {},
+      });
+      expect(createRes.statusCode).toBe(201);
+      const wf = createRes.json<{ id: string; nodes: unknown[] }>();
+      expect(wf.nodes.length).toBe(template.nodeCount);
+
+      const dryRes = await app.inject({
+        method: 'POST',
+        url: `/api/workflows/${wf.id}/run`,
+        payload: { mode: 'dry_run', waitForCompletion: true },
+      });
+      expect(dryRes.statusCode).toBe(200);
+      expect(dryRes.json().status).toBe('dry_run');
+    }
+
+    const missingRes = await app.inject({
+      method: 'POST',
+      url: '/api/templates/does-not-exist/create',
+      payload: {},
+    });
+    expect(missingRes.statusCode).toBe(404);
+
+    await app.close();
+    storage.close();
+  });
 });

@@ -2,6 +2,17 @@
 
 All notable changes to Breefer Beacon will be documented in this file.
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- Full UI redesign: warm ink/parchment light theme and deep-navy dark theme, beacon brand mark, pill navigation, live API status indicator, improved canvas nodes with category accents and SVG icons, animated edge markers with wider hit targets, redesigned sidebar, inspector, modals, tables, and execution drawer.
+- Appearance & layout studio: six accent presets, canvas patterns (dots/grid/blueprint/plain), node shape styles (rounded/soft/sharp), cozy/compact density, three text sizes, and a reduced-motion toggle — persisted per browser via `localStorage`.
+- Discover tab: one-click workflow template gallery (`GET /api/templates`, `POST /api/templates/:id/create`) with six starter templates, plus an MCP connect hub with copy-ready configs for Claude Desktop, Cursor/Antigravity, and Codex CLI.
+- Canvas improvements: drag-and-drop nodes from the palette onto the canvas, fit-to-view, auto-arrange graph layout, minimap toggle, zoom percentage readout, collapsible/searchable palette categories, and workflow search.
+- New MCP tools `breefer_list_templates` and `breefer_create_workflow_from_template` (32 total).
+- Inspector timeout control for node execution budgets.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

@@ -27,7 +27,9 @@ describe('@breefer/mcp', () => {
     expect(tools.some((t) => t.name === 'breefer_import_n8n_workflow')).toBe(true);
     expect(tools.some((t) => t.name === 'breefer_create_custom_node')).toBe(true);
     expect(tools.some((t) => t.name === 'breefer_update_model_policy')).toBe(true);
-    expect(tools.length).toBeGreaterThanOrEqual(30);
+    expect(tools.some((t) => t.name === 'breefer_list_templates')).toBe(true);
+    expect(tools.some((t) => t.name === 'breefer_create_workflow_from_template')).toBe(true);
+    expect(tools.length).toBeGreaterThanOrEqual(32);
   });
 
   it('exposes structuredContent and resources/list + resources/read', async () => {

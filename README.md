@@ -32,7 +32,10 @@ See the generated [Node Catalog](./docs/node-catalog.md) for full parameter tabl
 - n8n workflow import: paste/upload an n8n JSON export and convert nodes, branches, and connections automatically (`POST /api/workflows/import-n8n`) with a detailed warnings report
 - Custom JavaScript nodes: define node IDs, ports, typed parameter forms, credential bindings, and async code in the UI or API; stored in SQLite and registered live without rebuilding
 - Scheduled workflows: `Schedule Trigger` nodes are executed automatically by the server scheduler (disable with `BREEFER_SCHEDULER_ENABLED=false`)
-- MCP control server: 30 tools plus `breefer://` resources for AI agents/clients, returning JSON text + `structuredContent`
+- MCP control server: 32 tools plus `breefer://` resources for AI agents/clients, returning JSON text + `structuredContent`
+- Discover gallery: one-click workflow templates, runnable starter automations, and a built-in MCP connect hub with copy-ready configs for Claude Desktop, Cursor, and Codex
+- Customizable UI studio: warm editorial light/dark themes, six accent presets, canvas patterns (dots/grid/blueprint/plain), node shape styles, density, text size, and reduced-motion toggle saved per browser
+- Canvas craft: category-colored node cards with SVG icons, drag-and-drop from the palette, fit-to-view, auto-arrange, minimap toggle, and searchable/collapsible node groups
 - Version diff & rollback: automatic version snapshots with visual JSON diffing
 - Cost & latency analytics: live token and USD aggregations per workflow and per model
 - Envelope-encrypted credentials: AES-256-GCM per-credential DEK wrapped by `BREEFER_MASTER_KEY`, write-only API, automatic log/history redaction
@@ -53,7 +56,7 @@ pnpm install
 pnpm dev          # starts API (http://localhost:4000) + Web UI (http://localhost:5173)
 ```
 
-MCP control server (30 tools + resources, for Claude Desktop, Antigravity, Codex, Cursor):
+MCP control server (32 tools + resources, for Claude Desktop, Antigravity, Codex, Cursor):
 
 ```bash
 pnpm build
@@ -104,6 +107,7 @@ pnpm docs:catalog
 - [Add a Node in 15 Minutes](./docs/tutorials/add-node-in-15-minutes.md)
 - [Add a Provider in 15 Minutes](./docs/tutorials/add-provider-in-15-minutes.md)
 - [Custom JavaScript Nodes Guide](./docs/guides/custom-nodes.md)
+- [UI Customization & Discover Guide](./docs/guides/ui-customization.md)
 - [n8n Workflow Import Guide](./docs/guides/n8n-import.md)
 - [Generated Node Catalog](./docs/node-catalog.md)
 - [Localization & Crowdin Guide](./locales/README.md)

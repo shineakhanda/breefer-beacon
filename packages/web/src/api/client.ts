@@ -13,6 +13,7 @@ import type {
   PaginatedResult,
   ProviderCatalogItem,
   WorkflowDefinition,
+  WorkflowTemplateItem,
   WorkflowVersion,
 } from './types';
 
@@ -56,7 +57,14 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getHealth: () => requestJson<{ status: string; version: string }>('/api/health'),
   getNodes: () => requestJson<{ items: NodeCatalogItem[] }>('/api/catalog/nodes'),
+  listTemplates: () => requestJson<{ items: WorkflowTemplateItem[] }>('/api/templates'),
+  createWorkflowFromTemplate: (templateId: string) =>
+    requestJson<WorkflowDefinition>(`/api/templates/${encodeURIComponent(templateId)}/create`, {
+      method: 'POST',
+      body: '{}',
+    }),
   getProviders: (workflowId?: string) =>
     requestJson<{ items: ProviderCatalogItem[] }>(
       `/api/catalog/providers${workflowId ? `?workflowId=${encodeURIComponent(workflowId)}` : ''}`,
