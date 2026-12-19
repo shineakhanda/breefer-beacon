@@ -267,3 +267,21 @@ export interface N8nImportResponse {
     warnings: number;
   };
 }
+
+export interface WorkflowTemplateStep {
+  id: string;
+  name: string;
+  type: string;
+}
+
+export interface WorkflowTemplateItem {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  icon: string;
+  tags: string[];
+  nodeCount: number;
+  edgeCount: number;
+  steps: WorkflowTemplateStep[];
+}

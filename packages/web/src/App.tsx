@@ -11,21 +11,137 @@ import type {
   WorkflowVersion,
 } from './api/types';
 import { AnalyticsView } from './components/AnalyticsView';
+import { AppearanceModal } from './components/AppearanceModal';
 import { CommandPalette } from './components/CommandPalette';
 import { CredentialsView } from './components/CredentialsView';
 import { CustomNodesView } from './components/CustomNodesView';
+import { NodeIcon } from './components/NodeIcon';
 import { PolicyView } from './components/PolicyView';
 import { RunsView } from './components/RunsView';
 import { SchemaForm } from './components/SchemaForm';
+import { TemplatesView } from './components/TemplatesView';
 import { VersionsModal } from './components/VersionsModal';
 import { WorkflowCanvas } from './components/WorkflowCanvas';
 import { useI18n, type SupportedLocale } from './i18n/I18nContext';
+import { applyUiSettings, loadUiSettings, saveUiSettings, type UiSettings } from './ui-settings';
+import { CATEGORY_ORDER, categorySlug, nodeTypeLabel } from './utils/category';
 
-type ActiveTab = 'editor' | 'runs' | 'analytics' | 'credentials' | 'policy' | 'custom';
+type ActiveTab = 'editor' | 'discover' | 'runs' | 'analytics' | 'credentials' | 'policy' | 'custom';
 
 interface GraphSnapshot {
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
+}
+
+function autoArrangeGraph(nodes: WorkflowNode[], edges: WorkflowEdge[]): WorkflowNode[] {
+  if (nodes.length === 0) return nodes;
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const indegree = new Map<string, number>();
+  const adjacency = new Map<string, string[]>();
+  for (const node of nodes) {
+    indegree.set(node.id, 0);
+    adjacency.set(node.id, []);
+  }
+  for (const edge of edges) {
+    if (!nodeIds.has(edge.sourceNodeId) || !nodeIds.has(edge.targetNodeId)) continue;
+    adjacency.get(edge.sourceNodeId)?.push(edge.targetNodeId);
+    indegree.set(edge.targetNodeId, (indegree.get(edge.targetNodeId) ?? 0) + 1);
+  }
+
+  const levels = new Map<string, number>();
+  const queue: string[] = [];
+  for (const node of nodes) {
+    if ((indegree.get(node.id) ?? 0) === 0) {
+      queue.push(node.id);
+      levels.set(node.id, 0);
+    }
+  }
+
+  if (queue.length === 0) {
+    return nodes.map((node, index) => ({
+      ...node,
+      position: { x: 100 + index * 270, y: 110 + (index % 3) * 120 },
+    }));
+  }
+
+  let head = 0;
+  while (head < queue.length) {
+    const current = queue[head];
+    head += 1;
+    if (!current) continue;
+    const level = levels.get(current) ?? 0;
+    for (const next of adjacency.get(current) ?? []) {
+      const nextLevel = Math.max(levels.get(next) ?? 0, level + 1);
+      levels.set(next, nextLevel);
+      const remaining = (indegree.get(next) ?? 0) - 1;
+      indegree.set(next, remaining);
+      if (remaining === 0) queue.push(next);
+    }
+  }
+
+  let maxLevel = 0;
+  for (const level of levels.values()) maxLevel = Math.max(maxLevel, level);
+  for (const node of nodes) {
+    if (!levels.has(node.id)) {
+      maxLevel += 1;
+      levels.set(node.id, maxLevel);
+    }
+  }
+
+  const rowsByLevel = new Map<number, string[]>();
+  for (const node of nodes) {
+    const level = levels.get(node.id) ?? 0;
+    const row = rowsByLevel.get(level) ?? [];
+    row.push(node.id);
+    rowsByLevel.set(level, row);
+  }
+
+  return nodes.map((node) => {
+    const level = levels.get(node.id) ?? 0;
+    const row = rowsByLevel.get(level) ?? [];
+    const rowIndex = row.indexOf(node.id);
+    return {
+      ...node,
+      position: { x: 80 + level * 300, y: 90 + rowIndex * 130 },
+    };
+  });
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" />
+    </svg>
+  );
 }
 
 export function App() {
@@ -43,6 +159,12 @@ export function App() {
     }
   });
   const [activeTab, setActiveTab] = useState<ActiveTab>('editor');
+  const [uiSettings, setUiSettings] = useState<UiSettings>(() => loadUiSettings());
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [workflowQuery, setWorkflowQuery] = useState('');
+  const [paletteQuery, setPaletteQuery] = useState('');
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
 
   const [nodeCatalog, setNodeCatalog] = useState<NodeCatalogItem[]>([]);
   const [providers, setProviders] = useState<ProviderCatalogItem[]>([]);
@@ -71,7 +193,8 @@ export function App() {
   const yamlFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+    applyUiSettings(uiSettings, theme);
+    saveUiSettings(uiSettings);
     try {
       if (typeof window !== 'undefined' && typeof window.localStorage?.setItem === 'function') {
         window.localStorage.setItem('breefer.theme', theme);
@@ -79,7 +202,27 @@ export function App() {
     } catch {
       // ignore storage errors
     }
-  }, [theme]);
+  }, [theme, uiSettings]);
+
+  useEffect(() => {
+    let active = true;
+    const checkHealth = () => {
+      api
+        .getHealth()
+        .then(() => {
+          if (active) setApiOnline(true);
+        })
+        .catch(() => {
+          if (active) setApiOnline(false);
+        });
+    };
+    checkHealth();
+    const timer = window.setInterval(checkHealth, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const loadBootstrap = useCallback(async () => {
     const [nodesRes, wfRes, credRes] = await Promise.all([
@@ -236,7 +379,7 @@ export function App() {
     selectedNodeId,
   ]);
 
-  const handleAddNode = (catalogItem: NodeCatalogItem) => {
+  const handleAddNode = (catalogItem: NodeCatalogItem, position?: { x: number; y: number }) => {
     if (!activeWorkflow) return;
     const defaults: Record<string, unknown> = {};
     for (const p of catalogItem.parameters) {
@@ -246,7 +389,7 @@ export function App() {
       id: `node-${Date.now()}`,
       type: catalogItem.id,
       name: catalogItem.name,
-      position: {
+      position: position ?? {
         x: 100 + activeWorkflow.nodes.length * 40,
         y: 100 + (activeWorkflow.nodes.length % 4) * 40,
       },
@@ -254,6 +397,22 @@ export function App() {
     };
     mutateGraph((prev) => ({ ...prev, nodes: [...prev.nodes, newNode] }));
     setSelectedNodeId(newNode.id);
+  };
+
+  const handleDropNode = (nodeType: string, x: number, y: number) => {
+    const item = nodeCatalog.find((catalogItem) => catalogItem.id === nodeType);
+    if (item) handleAddNode(item, { x, y });
+  };
+
+  const handleAutoArrange = () => {
+    mutateGraph((prev) => ({
+      ...prev,
+      nodes: autoArrangeGraph(prev.nodes, prev.edges),
+    }));
+  };
+
+  const toggleCategory = (category: string) => {
+    setCollapsedCategories((prev) => ({ ...prev, [category]: !prev[category] }));
   };
 
   const handleNewWorkflow = async () => {
@@ -413,30 +572,91 @@ export function App() {
     ? (nodeCatalog.find((c) => c.id === selectedNode.type) ?? null)
     : null;
 
+  const workflowQueryNorm = workflowQuery.trim().toLowerCase();
+  const filteredWorkflows = workflows.filter(
+    (wf) =>
+      wf.name.toLowerCase().includes(workflowQueryNorm) ||
+      wf.description.toLowerCase().includes(workflowQueryNorm),
+  );
+
+  const paletteQueryNorm = paletteQuery.trim().toLowerCase();
+  const filteredCatalog = nodeCatalog.filter(
+    (item) =>
+      item.name.toLowerCase().includes(paletteQueryNorm) ||
+      item.category.toLowerCase().includes(paletteQueryNorm) ||
+      item.description.toLowerCase().includes(paletteQueryNorm) ||
+      item.id.toLowerCase().includes(paletteQueryNorm),
+  );
+  const groupedNodes = new Map<string, NodeCatalogItem[]>();
+  for (const item of filteredCatalog) {
+    const list = groupedNodes.get(item.category) ?? [];
+    list.push(item);
+    groupedNodes.set(item.category, list);
+  }
+  const orderedCategories = [
+    ...CATEGORY_ORDER.filter((category) => groupedNodes.has(category)),
+    ...Array.from(groupedNodes.keys()).filter((category) => !CATEGORY_ORDER.includes(category)),
+  ];
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-group">
-          <div className="brand">{t('app.name')}</div>
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              >
+                <circle cx="12" cy="12" r="3.5" />
+                <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+                <path d="m12 12 3.5-3.5" />
+              </svg>
+            </span>
+            <div className="brand-text">
+              <span>{t('app.name')}</span>
+              <span className="brand-sub">{t('app.tagline')}</span>
+            </div>
+          </div>
           <nav className="nav-tabs" role="tablist" aria-label={t('app.name')}>
-            {(['editor', 'runs', 'analytics', 'credentials', 'policy', 'custom'] as const).map(
-              (tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === tab}
-                  className="nav-tab"
-                  onClick={() => setActiveTab(tab)}
-                >
-                  {t(`nav.${tab}`)}
-                </button>
-              ),
-            )}
+            {(
+              [
+                'editor',
+                'discover',
+                'runs',
+                'analytics',
+                'credentials',
+                'policy',
+                'custom',
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                className="nav-tab"
+                onClick={() => setActiveTab(tab)}
+              >
+                {t(`nav.${tab}`)}
+              </button>
+            ))}
           </nav>
         </div>
 
         <div className="topbar-group">
+          <span
+            className="status-pill"
+            title={apiOnline === false ? t('status.offlineHint') : t('status.onlineHint')}
+          >
+            <span className={`status-dot${apiOnline === false ? ' offline' : ''}`} />
+            {apiOnline === false ? t('status.offline') : t('status.online')}
+          </span>
           <button
             type="button"
             className="btn btn-sm"
@@ -444,6 +664,15 @@ export function App() {
             title="Ctrl+K"
           >
             {t('nav.commandPalette')}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm icon-btn"
+            onClick={() => setAppearanceOpen(true)}
+            aria-label={t('appearance.title')}
+            title={t('appearance.title')}
+          >
+            <GearIcon />
           </button>
           <button
             type="button"
@@ -459,7 +688,7 @@ export function App() {
             id="lang-select"
             aria-label={t('lang.label')}
             className="select"
-            style={{ width: 130, padding: '3px 6px' }}
+            style={{ width: 120, padding: '4px 6px' }}
             value={locale}
             onChange={(e) => setLocale(e.target.value as SupportedLocale)}
           >
@@ -472,9 +701,11 @@ export function App() {
       {activeTab === 'editor' && (
         <main className="editor-layout">
           <aside className="sidebar">
-            <div className="panel-header">
-              <span>{t('palette.workflows')}</span>
-              <div style={{ display: 'flex', gap: 4 }}>
+            <div className="sidebar-section workflows-section">
+              <div className="panel-header">
+                <span>
+                  {t('palette.workflows')} <span className="panel-count">{workflows.length}</span>
+                </span>
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -483,92 +714,149 @@ export function App() {
                   + {t('workflow.new')}
                 </button>
               </div>
-            </div>
-            <div
-              className="scroll-section"
-              style={{ maxHeight: 210, borderBottom: '1px solid var(--border-subtle)' }}
-            >
-              {workflows.map((wf) => (
-                <button
-                  key={wf.id}
-                  type="button"
-                  className={`list-item${activeWorkflow?.id === wf.id ? ' active' : ''}`}
-                  onClick={() => {
-                    setActiveWorkflow(wf);
-                    setSelectedNodeId(null);
-                    setUndoStack([]);
-                    setRedoStack([]);
+              <div className="mini-search">
+                <SearchIcon />
+                <input
+                  aria-label={t('workflow.searchPlaceholder')}
+                  className="input"
+                  placeholder={t('workflow.searchPlaceholder')}
+                  value={workflowQuery}
+                  onChange={(e) => setWorkflowQuery(e.target.value)}
+                />
+              </div>
+              <div className="scroll-section">
+                {filteredWorkflows.length === 0 && (
+                  <div className="palette-empty">{t('workflow.noResults')}</div>
+                )}
+                {filteredWorkflows.map((wf) => (
+                  <button
+                    key={wf.id}
+                    type="button"
+                    className={`list-item${activeWorkflow?.id === wf.id ? ' active' : ''}`}
+                    onClick={() => {
+                      setActiveWorkflow(wf);
+                      setSelectedNodeId(null);
+                      setUndoStack([]);
+                      setRedoStack([]);
+                    }}
+                  >
+                    <span style={{ fontWeight: 600 }}>{wf.name}</span>
+                    <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
+                      v{wf.version} · {t('workflow.nodeCount', { count: wf.nodes.length })}
+                    </span>
+                  </button>
+                ))}
+                <input
+                  ref={yamlFileInputRef}
+                  type="file"
+                  accept=".yaml,.yml,.json"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleImportFile(f);
+                    e.target.value = '';
                   }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ marginTop: 4 }}
+                  onClick={() => yamlFileInputRef.current?.click()}
                 >
-                  <span style={{ fontWeight: 600 }}>{wf.name}</span>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
-                    v{wf.version} · {t('workflow.nodeCount', { count: wf.nodes.length })}
-                  </span>
+                  {t('workflow.importYaml')}
                 </button>
-              ))}
-              <input
-                ref={yamlFileInputRef}
-                type="file"
-                accept=".yaml,.yml,.json"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleImportFile(f);
-                  e.target.value = '';
-                }}
-              />
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ marginTop: 4 }}
-                onClick={() => yamlFileInputRef.current?.click()}
-              >
-                {t('workflow.importYaml')}
-              </button>
+              </div>
             </div>
 
-            <div className="panel-header">
-              <span>{t('palette.title')}</span>
-            </div>
-            <div className="scroll-section">
-              {nodeCatalog.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="list-item"
-                  disabled={!activeWorkflow}
-                  onClick={() => handleAddNode(item)}
-                >
-                  <span style={{ fontWeight: 600 }}>{item.name}</span>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
-                    {item.category}
-                  </span>
-                </button>
-              ))}
+            <div className="sidebar-section palette-section">
+              <div className="panel-header">
+                <span>
+                  {t('palette.title')} <span className="panel-count">{nodeCatalog.length}</span>
+                </span>
+              </div>
+              <div className="mini-search">
+                <SearchIcon />
+                <input
+                  aria-label={t('palette.searchPlaceholder')}
+                  className="input"
+                  placeholder={t('palette.searchPlaceholder')}
+                  value={paletteQuery}
+                  onChange={(e) => setPaletteQuery(e.target.value)}
+                />
+              </div>
+              <div className="scroll-section">
+                {orderedCategories.length === 0 && (
+                  <div className="palette-empty">{t('palette.noResults')}</div>
+                )}
+                {orderedCategories.map((category) => {
+                  const items = groupedNodes.get(category) ?? [];
+                  const collapsed = Boolean(collapsedCategories[category]);
+                  return (
+                    <div key={category} className="palette-group">
+                      <button
+                        type="button"
+                        className="palette-group-header"
+                        onClick={() => toggleCategory(category)}
+                        aria-expanded={!collapsed}
+                      >
+                        <span>
+                          {category} ({items.length})
+                        </span>
+                        <span className="palette-group-caret">{collapsed ? '+' : '−'}</span>
+                      </button>
+                      {!collapsed &&
+                        items.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`palette-item cat-${categorySlug(item.category)}${
+                              item.custom ? ' custom' : ''
+                            }`}
+                            disabled={!activeWorkflow}
+                            draggable={Boolean(activeWorkflow)}
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData('application/x-breefer-node', item.id);
+                              e.dataTransfer.effectAllowed = 'copy';
+                            }}
+                            onClick={() => handleAddNode(item)}
+                            title={item.description}
+                          >
+                            <span className="node-icon-badge">
+                              <NodeIcon icon={item.icon} size={15} />
+                            </span>
+                            <span className="palette-item-text">
+                              <span className="palette-item-name">{item.name}</span>
+                              <span className="palette-item-cat">{item.category}</span>
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </aside>
 
           {activeWorkflow ? (
             <section className="workspace-main">
               <div className="editor-toolbar">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                <div className="toolbar-title">
                   <input
                     aria-label={t('workflow.untitled')}
-                    className="input"
-                    style={{ maxWidth: 260, fontWeight: 600 }}
+                    className="input workflow-name-input"
                     value={activeWorkflow.name}
                     onChange={(e) =>
                       mutateGraph((prev) => ({ ...prev, name: e.target.value }), false)
                     }
                   />
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
+                  <span className="workflow-meta">
                     v{activeWorkflow.version} ·{' '}
                     {t('workflow.nodeCount', { count: activeWorkflow.nodes.length })} ·{' '}
                     {t('workflow.edgeCount', { count: activeWorkflow.edges.length })}
                   </span>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div className="toolbar-actions">
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -663,13 +951,18 @@ export function App() {
                 }}
                 onUndo={handleUndo}
                 onRedo={handleRedo}
+                onDropNode={handleDropNode}
+                onAutoArrange={handleAutoArrange}
               />
 
               <div className="execution-drawer">
                 <div className="panel-header">
                   <span>{t('execution.title')}</span>
                   {liveRun && (
-                    <span className="mono" style={{ textTransform: 'none', fontWeight: 500 }}>
+                    <span
+                      className="mono execution-status"
+                      style={{ textTransform: 'none', fontWeight: 500 }}
+                    >
                       {t('execution.status', { status: liveRun.status })} ·{' '}
                       {t('execution.correlationId', { id: liveRun.correlationId })}
                     </span>
@@ -700,15 +993,14 @@ export function App() {
                         </div>
                       )}
                       {liveRun.nodeExecutions.map((ne) => (
-                        <div
-                          key={ne.id}
-                          style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div key={ne.id} className="execution-item">
+                          <div className="execution-item-head">
                             <strong>{ne.nodeName}</strong>
                             <span className={`badge badge-${ne.status}`}>{ne.status}</span>
                             {ne.durationMs !== undefined && (
-                              <span>{t('common.ms', { value: ne.durationMs })}</span>
+                              <span style={{ color: 'var(--text-muted)' }}>
+                                {t('common.ms', { value: ne.durationMs })}
+                              </span>
                             )}
                           </div>
                           <pre className="pre-box">
@@ -726,25 +1018,46 @@ export function App() {
               </div>
             </section>
           ) : (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--text-muted)',
-              }}
-            >
-              {t('workflow.emptyState')}
+            <div className="empty-hero">
+              <span className="empty-hero-mark">
+                <NodeIcon icon="sparkles" size={28} />
+              </span>
+              <h2>{t('workflow.emptyHeroTitle')}</h2>
+              <p>{t('workflow.emptyState')}</p>
+              <div className="empty-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void handleNewWorkflow()}
+                >
+                  {t('workflow.new')}
+                </button>
+                <button type="button" className="btn" onClick={() => setActiveTab('discover')}>
+                  {t('discover.browseTemplates')}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => yamlFileInputRef.current?.click()}
+                >
+                  {t('workflow.importYaml')}
+                </button>
+              </div>
             </div>
           )}
 
           <aside className="inspector">
-            <div className="panel-header" style={{ paddingInline: 0 }}>
-              <span>{t('inspector.title')}</span>
-            </div>
-
             {selectedNode && selectedNodeDef ? (
               <>
+                <div className={`inspector-head cat-${categorySlug(selectedNodeDef.category)}`}>
+                  <span className="node-icon-badge">
+                    <NodeIcon icon={selectedNodeDef.icon} size={16} />
+                  </span>
+                  <div className="inspector-head-text">
+                    <span className="inspector-head-title">{t('inspector.title')}</span>
+                    <span className="inspector-head-sub">{nodeTypeLabel(selectedNode.type)}</span>
+                  </div>
+                </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="insp-node-name">
                     {t('inspector.nodeName')}
@@ -856,6 +1169,32 @@ export function App() {
                   />
                 </div>
 
+                <div className="field-group">
+                  <label className="field-label" htmlFor="insp-timeout">
+                    {t('inspector.timeoutMs')}
+                  </label>
+                  <input
+                    id="insp-timeout"
+                    type="number"
+                    min={100}
+                    max={600000}
+                    className="input"
+                    value={selectedNode.timeoutMs ?? 60000}
+                    onChange={(e) => {
+                      const timeoutMs = Math.min(
+                        600000,
+                        Math.max(100, Number(e.target.value) || 60000),
+                      );
+                      mutateGraph((prev) => ({
+                        ...prev,
+                        nodes: prev.nodes.map((n) =>
+                          n.id === selectedNode.id ? { ...n, timeoutMs } : n,
+                        ),
+                      }));
+                    }}
+                  />
+                </div>
+
                 <label
                   style={{
                     display: 'flex',
@@ -918,12 +1257,30 @@ export function App() {
                 </div>
               </>
             ) : (
-              <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
-                {t('inspector.empty')}
-              </div>
+              <>
+                <div className="inspector-head">
+                  <div className="inspector-head-text">
+                    <span className="inspector-head-title">{t('inspector.title')}</span>
+                  </div>
+                </div>
+                <div className="inspector-empty">{t('inspector.empty')}</div>
+              </>
             )}
           </aside>
         </main>
+      )}
+
+      {activeTab === 'discover' && (
+        <TemplatesView
+          onCreated={(workflow) => {
+            setWorkflows((prev) => [workflow, ...prev]);
+            setActiveWorkflow(workflow);
+            setSelectedNodeId(null);
+            setUndoStack([]);
+            setRedoStack([]);
+            setActiveTab('editor');
+          }}
+        />
       )}
 
       {activeTab === 'runs' && (
@@ -989,6 +1346,15 @@ export function App() {
           onRollback={(v) => void handleRollback(v)}
         />
       )}
+
+      <AppearanceModal
+        open={appearanceOpen}
+        settings={uiSettings}
+        theme={theme}
+        onThemeChange={setTheme}
+        onChange={setUiSettings}
+        onClose={() => setAppearanceOpen(false)}
+      />
     </div>
   );
 }

@@ -33,6 +33,7 @@ import { buildCustomNodeDefinition } from './custom-nodes/definition.js';
 import type { CustomNodeRepository } from './custom-nodes/store.js';
 import type { CustomNodeSpec } from './custom-nodes/types.js';
 import { convertN8nWorkflow, looksLikeN8nWorkflow } from './import/n8n.js';
+import { findTemplate, WORKFLOW_TEMPLATES } from './templates.js';
 
 const WorkflowNodeSchema = z.object({
   id: z.string().min(1),
@@ -442,6 +443,58 @@ export async function createServerApp(deps: ServerAppDeps): Promise<FastifyInsta
   app.get('/api/catalog/credentials', async () => ({
     items: deps.credentialRegistry.list(),
   }));
+
+  // Workflow templates gallery
+  app.get('/api/templates', async () => ({
+    items: WORKFLOW_TEMPLATES.map((template) => ({
+      id: template.id,
+      name: template.name,
+      description: template.description,
+      category: template.category,
+      icon: template.icon,
+      tags: template.tags,
+      nodeCount: template.nodes.length,
+      edgeCount: template.edges.length,
+      steps: template.nodes.map((n) => ({ id: n.id, name: n.name, type: n.type })),
+    })),
+  }));
+
+  app.post('/api/templates/:id/create', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const template = findTemplate(id);
+    if (!template) {
+      return reply.code(404).send({
+        code: 'TEMPLATE_NOT_FOUND',
+        category: 'not_found',
+        message: `Workflow template "${id}" was not found.`,
+        fixHint: 'Refresh the Discover templates gallery and pick an available template.',
+      });
+    }
+    const now = new Date().toISOString();
+    const saved = await deps.workflowRepository.save(
+      {
+        id: randomUUID(),
+        name: template.name,
+        description: template.description,
+        version: 1,
+        nodes: structuredClone(template.nodes),
+        edges: structuredClone(template.edges),
+        settings: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+      `Created from template: ${template.name}`,
+    );
+    await deps.auditLogRepository.append({
+      id: randomUUID(),
+      eventType: 'workflow_saved',
+      actor: 'api',
+      workflowId: saved.id,
+      details: { templateId: template.id, name: saved.name },
+      timestamp: new Date().toISOString(),
+    });
+    return reply.code(201).send(saved);
+  });
 
   // Workflows CRUD + Versions + YAML
   app.get('/api/workflows', async (request) => {
