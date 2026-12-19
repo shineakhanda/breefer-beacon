@@ -16,6 +16,14 @@ export class NodeRegistry {
     this.nodes.set(node.id, node);
   }
 
+  public replace(node: NodeDefinition): void {
+    this.nodes.set(node.id, node);
+  }
+
+  public unregister(id: string): boolean {
+    return this.nodes.delete(id);
+  }
+
   public get(id: string): NodeDefinition {
     const node = this.nodes.get(id);
     if (!node) {

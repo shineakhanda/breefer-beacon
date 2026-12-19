@@ -13,6 +13,7 @@ import type {
 import { AnalyticsView } from './components/AnalyticsView';
 import { CommandPalette } from './components/CommandPalette';
 import { CredentialsView } from './components/CredentialsView';
+import { CustomNodesView } from './components/CustomNodesView';
 import { PolicyView } from './components/PolicyView';
 import { RunsView } from './components/RunsView';
 import { SchemaForm } from './components/SchemaForm';
@@ -20,7 +21,7 @@ import { VersionsModal } from './components/VersionsModal';
 import { WorkflowCanvas } from './components/WorkflowCanvas';
 import { useI18n, type SupportedLocale } from './i18n/I18nContext';
 
-type ActiveTab = 'editor' | 'runs' | 'analytics' | 'credentials' | 'policy';
+type ActiveTab = 'editor' | 'runs' | 'analytics' | 'credentials' | 'policy' | 'custom';
 
 interface GraphSnapshot {
   nodes: WorkflowNode[];
@@ -63,6 +64,7 @@ export function App() {
   const [running, setRunning] = useState(false);
   const [liveRun, setLiveRun] = useState<ExecutionRun | null>(null);
   const [streamText, setStreamText] = useState('');
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
   const clipboardNodeRef = useRef<WorkflowNode | null>(null);
@@ -361,9 +363,31 @@ export function App() {
     URL.revokeObjectURL(url);
   };
 
-  const handleImportYamlFile = async (file: File) => {
+  const handleImportFile = async (file: File) => {
+    setImportWarnings([]);
+    setBannerError(null);
     const text = await file.text();
-    const imported = await api.importWorkflowYaml(text);
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(text) as unknown;
+    } catch {
+      parsed = null;
+    }
+    const looksN8n =
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      'connections' in parsed &&
+      'nodes' in parsed;
+
+    let imported: WorkflowDefinition;
+    if (looksN8n) {
+      const res = await api.importN8nWorkflow({ workflow: parsed });
+      imported = res.workflow;
+      setImportWarnings(res.warnings);
+    } else {
+      imported = await api.importWorkflowYaml(text);
+    }
     setWorkflows((prev) => [imported, ...prev]);
     setActiveWorkflow(imported);
     setSelectedNodeId(null);
@@ -395,18 +419,20 @@ export function App() {
         <div className="topbar-group">
           <div className="brand">{t('app.name')}</div>
           <nav className="nav-tabs" role="tablist" aria-label={t('app.name')}>
-            {(['editor', 'runs', 'analytics', 'credentials', 'policy'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab}
-                className="nav-tab"
-                onClick={() => setActiveTab(tab)}
-              >
-                {t(`nav.${tab}`)}
-              </button>
-            ))}
+            {(['editor', 'runs', 'analytics', 'credentials', 'policy', 'custom'] as const).map(
+              (tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab}
+                  className="nav-tab"
+                  onClick={() => setActiveTab(tab)}
+                >
+                  {t(`nav.${tab}`)}
+                </button>
+              ),
+            )}
           </nav>
         </div>
 
@@ -483,11 +509,11 @@ export function App() {
               <input
                 ref={yamlFileInputRef}
                 type="file"
-                accept=".yaml,.yml"
+                accept=".yaml,.yml,.json"
                 style={{ display: 'none' }}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f) void handleImportYamlFile(f);
+                  if (f) void handleImportFile(f);
                   e.target.value = '';
                 }}
               />
@@ -650,6 +676,12 @@ export function App() {
                   )}
                 </div>
                 <div className="execution-body">
+                  {importWarnings.length > 0 && (
+                    <div className="notice-inline">
+                      <div className="field-label">{t('execution.importWarnings')}</div>
+                      <pre className="pre-box">{importWarnings.join('\n')}</pre>
+                    </div>
+                  )}
                   {bannerError && <div className="error-inline">{bannerError}</div>}
 
                   {streamText && (
@@ -923,6 +955,17 @@ export function App() {
         <PolicyView
           onPolicySaved={() => {
             void refreshProviders(activeWorkflow?.id);
+          }}
+        />
+      )}
+
+      {activeTab === 'custom' && (
+        <CustomNodesView
+          onChanged={() => {
+            void api
+              .getNodes()
+              .then((res) => setNodeCatalog(res.items))
+              .catch(() => {});
           }}
         />
       )}

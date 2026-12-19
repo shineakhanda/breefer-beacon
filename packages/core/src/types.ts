@@ -175,7 +175,11 @@ export interface AuditLogEntry {
     | 'credential_created'
     | 'credential_deleted'
     | 'credential_accessed'
-    | 'workflow_saved';
+    | 'workflow_saved'
+    | 'workflow_imported'
+    | 'custom_node_created'
+    | 'custom_node_updated'
+    | 'custom_node_deleted';
   actor: string;
   workflowId?: string;
   resourceId?: string;

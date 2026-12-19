@@ -381,6 +381,18 @@ textarea {
   font-size: var(--text-xs);
 }
 
+.notice-inline {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--status-warning);
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+  font-size: var(--text-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .field-group {
   display: flex;
   flex-direction: column;

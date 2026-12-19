@@ -2,6 +2,9 @@ import { BeaconError, interpolateTemplate } from '@breefer/core';
 import { defineNode, type NodeDefinition } from '@breefer/sdk';
 import { assertSafeOutboundUrl, type SsrfPolicyOptions } from './ssrf.js';
 
+export { assertSafeOutboundUrl } from './ssrf.js';
+export type { SsrfPolicyOptions } from './ssrf.js';
+
 export interface HttpRequestNodeOptions {
   fetchImpl?: typeof fetch;
   ssrfOptions?: SsrfPolicyOptions;

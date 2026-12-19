@@ -23,6 +23,7 @@
     "@breefer/node-switch-router": "workspace:*",
     "@breefer/node-loop-foreach": "workspace:*",
     "@breefer/node-merge-combine": "workspace:*",
+    "@breefer/node-schedule-trigger": "workspace:*",
     "@breefer/node-json-transform": "workspace:*",
     "@breefer/node-delay-wait": "workspace:*",
     "@breefer/node-code-eval": "workspace:*",

@@ -3,8 +3,12 @@ import type {
   AuditLogEntry,
   CredentialRecord,
   CredentialTypeItem,
+  CustomNodeRecord,
+  CustomNodeSpecInput,
+  CustomNodeTestResponse,
   ExecutionRun,
   ModelPolicyConfig,
+  N8nImportResponse,
   NodeCatalogItem,
   PaginatedResult,
   ProviderCatalogItem,
@@ -96,6 +100,37 @@ export const api = {
     requestJson<WorkflowDefinition>('/api/workflows/import', {
       method: 'POST',
       body: JSON.stringify({ yaml }),
+    }),
+  importN8nWorkflow: (payload: { workflow?: unknown; json?: string; name?: string }) =>
+    requestJson<N8nImportResponse>('/api/workflows/import-n8n', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listCustomNodes: () => requestJson<{ items: CustomNodeRecord[] }>('/api/custom-nodes'),
+  createCustomNode: (payload: CustomNodeSpecInput) =>
+    requestJson<CustomNodeRecord>('/api/custom-nodes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateCustomNode: (id: string, payload: CustomNodeSpecInput) =>
+    requestJson<CustomNodeRecord>(`/api/custom-nodes/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteCustomNode: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/api/custom-nodes/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  testCustomNode: (payload: {
+    id?: string;
+    spec?: CustomNodeSpecInput;
+    input?: Record<string, unknown>;
+    parameters?: Record<string, unknown>;
+  }) =>
+    requestJson<CustomNodeTestResponse>('/api/custom-nodes/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 
   runWorkflow: (

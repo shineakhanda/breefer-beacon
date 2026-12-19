@@ -3,7 +3,10 @@ import { createLogger } from '@breefer/core';
 import { InMemoryJobQueue, MetricsCollector } from '@breefer/engine';
 import { createServerApp } from './app.js';
 import { createDefaultRegistries } from './bootstrap.js';
+import { buildCustomNodeDefinition } from './custom-nodes/definition.js';
+import { SqliteCustomNodeRepository } from './custom-nodes/store.js';
 import { YamlPolicyRepository } from './policy/yaml-policy.js';
+import { WorkflowScheduler } from './scheduler.js';
 import { EnvelopeSecretStore } from './security/secret-store.js';
 import {
   SqliteAuditLogRepository,
@@ -28,9 +31,22 @@ async function main() {
   const auditLogRepository = new SqliteAuditLogRepository(storage.db);
   const secretStore = new EnvelopeSecretStore(credentialRepository);
   const policyRepository = new YamlPolicyRepository(policyPath);
+  const customNodeRepository = new SqliteCustomNodeRepository(storage.db);
   const jobQueue = new InMemoryJobQueue();
   const metrics = new MetricsCollector();
   const registries = createDefaultRegistries();
+
+  for (const record of await customNodeRepository.list()) {
+    try {
+      registries.nodeRegistry.replace(buildCustomNodeDefinition(record));
+      logger.info('Registered custom node', { nodeId: record.id });
+    } catch (err) {
+      logger.warn('Skipped invalid custom node during startup', {
+        nodeId: record.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
 
   const app = await createServerApp({
     workflowRepository,
@@ -38,6 +54,7 @@ async function main() {
     secretStore,
     policyRepository,
     auditLogRepository,
+    customNodeRepository,
     jobQueue,
     metrics,
     logger,
@@ -104,7 +121,18 @@ async function main() {
   await app.listen({ port, host });
   logger.info('Breefer Beacon server listening', { host, port, dbPath });
 
+  const scheduler = new WorkflowScheduler({
+    workflowRepository,
+    jobQueue,
+    nodeRegistry: registries.nodeRegistry,
+    logger,
+  });
+  if (process.env['BREEFER_SCHEDULER_ENABLED'] !== 'false') {
+    scheduler.start();
+  }
+
   const shutdown = async () => {
+    scheduler.stop();
     await app.close();
     await jobQueue.close();
     storage.close();

@@ -104,6 +104,22 @@ export class SqliteStorage {
       );
 
       CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_logs (timestamp DESC);
+
+      CREATE TABLE IF NOT EXISTS custom_nodes (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'Custom',
+        icon TEXT NOT NULL DEFAULT 'puzzle',
+        inputs_json TEXT NOT NULL,
+        outputs_json TEXT NOT NULL,
+        parameters_json TEXT NOT NULL,
+        credential_types_json TEXT NOT NULL,
+        code TEXT NOT NULL,
+        timeout_ms INTEGER NOT NULL DEFAULT 2000,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
   }
 

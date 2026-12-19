@@ -16,6 +16,7 @@ import {
   SqliteStorage,
   SqliteWorkflowRepository,
 } from '../storage/sqlite.js';
+import { SqliteCustomNodeRepository } from '../custom-nodes/store.js';
 
 const tempDirs: string[] = [];
 
@@ -35,6 +36,7 @@ async function setupTestServer() {
   const runRepository = new SqliteRunRepository(storage.db);
   const credentialRepository = new SqliteCredentialRepository(storage.db);
   const auditLogRepository = new SqliteAuditLogRepository(storage.db);
+  const customNodeRepository = new SqliteCustomNodeRepository(storage.db);
   const secretStore = new EnvelopeSecretStore(
     credentialRepository,
     Buffer.from('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', 'hex'),
@@ -63,6 +65,7 @@ async function setupTestServer() {
     secretStore,
     policyRepository,
     auditLogRepository,
+    customNodeRepository,
     jobQueue,
     metrics,
     logger: createLogger({ service: 'server-test' }, { sink: () => {} }),
@@ -229,6 +232,220 @@ describe('@breefer/server integration', () => {
     const analyticsRes = await app.inject({ method: 'GET', url: '/api/analytics/costs' });
     expect(analyticsRes.statusCode).toBe(200);
     expect(analyticsRes.json().totalTokens).toBe(20);
+
+    await app.close();
+    storage.close();
+  });
+
+  it('creates, tests, updates, executes, and deletes a custom JavaScript node', async () => {
+    const { app, storage } = await setupTestServer();
+
+    const payload = {
+      id: 'custom.greet',
+      name: 'Greet User',
+      description: 'Builds a greeting from input',
+      category: 'Custom',
+      icon: 'puzzle',
+      inputs: [{ name: 'main', type: 'json' }],
+      outputs: [{ name: 'main', type: 'json' }],
+      parameters: [
+        { name: 'prefix', label: 'Prefix', type: 'string', required: true, defaultValue: 'Hello' },
+      ],
+      credentialTypes: [],
+      code: 'return { message: `${parameters.prefix}, ${input.name}!` };',
+      timeoutMs: 1000,
+    };
+
+    const createRes = await app.inject({ method: 'POST', url: '/api/custom-nodes', payload });
+    expect(createRes.statusCode).toBe(201);
+    expect(createRes.json().id).toBe('custom.greet');
+
+    const catalogRes = await app.inject({ method: 'GET', url: '/api/catalog/nodes' });
+    const customEntry = (catalogRes.json().items as Array<{ id: string; custom?: boolean }>).find(
+      (n) => n.id === 'custom.greet',
+    );
+    expect(customEntry?.custom).toBe(true);
+
+    const testRes = await app.inject({
+      method: 'POST',
+      url: '/api/custom-nodes/test',
+      payload: { id: 'custom.greet', input: { name: 'Ada' }, parameters: {} },
+    });
+    expect(testRes.statusCode).toBe(200);
+    expect(testRes.json().ok).toBe(true);
+    expect(testRes.json().output.data.message).toBe('Hello, Ada!');
+
+    const wfRes = await app.inject({
+      method: 'POST',
+      url: '/api/workflows',
+      payload: {
+        name: 'Custom Node Flow',
+        description: '',
+        nodes: [
+          {
+            id: 't1',
+            type: 'breefer.manualTrigger',
+            name: 'Start',
+            position: { x: 40, y: 100 },
+            parameters: { defaultPayload: { name: 'Grace' } },
+          },
+          {
+            id: 'c1',
+            type: 'custom.greet',
+            name: 'Greet',
+            position: { x: 300, y: 100 },
+            parameters: { prefix: 'Hi' },
+          },
+        ],
+        edges: [
+          {
+            id: 'e1',
+            sourceNodeId: 't1',
+            sourcePort: 'main',
+            targetNodeId: 'c1',
+            targetPort: 'main',
+          },
+        ],
+      },
+    });
+    const wfId = wfRes.json().id as string;
+
+    const runRes = await app.inject({
+      method: 'POST',
+      url: `/api/workflows/${wfId}/run`,
+      payload: { mode: 'manual', waitForCompletion: true },
+    });
+    expect(runRes.json().status).toBe('completed');
+    expect(runRes.json().nodeExecutions[1].output.message).toBe('Hi, Grace!');
+
+    const updateRes = await app.inject({
+      method: 'PUT',
+      url: '/api/custom-nodes/custom.greet',
+      payload: { ...payload, code: 'return { message: `Bye ${input.name}` };' },
+    });
+    expect(updateRes.statusCode).toBe(200);
+
+    const rerunRes = await app.inject({
+      method: 'POST',
+      url: `/api/workflows/${wfId}/run`,
+      payload: { mode: 'manual', waitForCompletion: true },
+    });
+    expect(rerunRes.json().nodeExecutions[1].output.message).toBe('Bye Grace');
+
+    const deleteRes = await app.inject({ method: 'DELETE', url: '/api/custom-nodes/custom.greet' });
+    expect(deleteRes.statusCode).toBe(200);
+
+    const catalogAfter = await app.inject({ method: 'GET', url: '/api/catalog/nodes' });
+    expect(
+      (catalogAfter.json().items as Array<{ id: string }>).some((n) => n.id === 'custom.greet'),
+    ).toBe(false);
+
+    await app.close();
+    storage.close();
+  });
+
+  it('imports an n8n workflow JSON with node and connection mapping', async () => {
+    const { app, storage } = await setupTestServer();
+
+    const n8nWorkflow = {
+      name: 'n8n Demo Flow',
+      nodes: [
+        {
+          name: 'When clicking Execute',
+          type: 'n8n-nodes-base.manualTrigger',
+          position: [-100, 0],
+          parameters: {},
+        },
+        {
+          name: 'Fetch',
+          type: 'n8n-nodes-base.httpRequest',
+          position: [100, 0],
+          parameters: {
+            method: 'GET',
+            url: 'https://example.com/api?x={{ $json.id }}',
+          },
+        },
+        {
+          name: 'Check',
+          type: 'n8n-nodes-base.if',
+          position: [300, 0],
+          parameters: {
+            conditions: {
+              conditions: [
+                {
+                  leftValue: '={{ $json.status }}',
+                  rightValue: 'ok',
+                  operator: { type: 'string', operation: 'equal' },
+                },
+              ],
+            },
+          },
+        },
+        {
+          name: 'Shape',
+          type: 'n8n-nodes-base.set',
+          position: [500, -100],
+          parameters: {
+            assignments: {
+              assignments: [{ name: 'title', value: '={{ $json.name }}' }],
+            },
+          },
+        },
+        {
+          name: 'Pause',
+          type: 'n8n-nodes-base.wait',
+          position: [500, 100],
+          parameters: { amount: 1, unit: 'seconds' },
+        },
+      ],
+      connections: {
+        'When clicking Execute': { main: [[{ node: 'Fetch', type: 'main', index: 0 }]] },
+        Fetch: { main: [[{ node: 'Check', type: 'main', index: 0 }]] },
+        Check: {
+          main: [
+            [{ node: 'Shape', type: 'main', index: 0 }],
+            [{ node: 'Pause', type: 'main', index: 0 }],
+          ],
+        },
+        Shape: { main: [[{ node: 'Pause', type: 'main', index: 0 }]] },
+      },
+    };
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/workflows/import-n8n',
+      payload: { workflow: n8nWorkflow },
+    });
+    expect(res.statusCode).toBe(201);
+    const body = res.json<{
+      workflow: {
+        id: string;
+        nodes: Array<{ type: string; parameters: Record<string, unknown> }>;
+        edges: Array<{ sourcePort: string }>;
+      };
+      warnings: string[];
+    }>();
+    expect(body.workflow.nodes.map((n) => n.type)).toEqual([
+      'breefer.manualTrigger',
+      'breefer.httpRequest',
+      'breefer.ifCondition',
+      'breefer.jsonTransform',
+      'breefer.delayWait',
+    ]);
+    const httpNode = body.workflow.nodes[1];
+    expect(httpNode?.parameters['url']).toBe('https://example.com/api?x={{input.id}}');
+    expect(body.workflow.edges.some((e) => e.sourcePort === 'true')).toBe(true);
+    expect(body.workflow.edges.some((e) => e.sourcePort === 'false')).toBe(true);
+    expect(Array.isArray(body.warnings)).toBe(true);
+
+    // Generic import endpoint auto-detects n8n exports too.
+    const yamlRes = await app.inject({
+      method: 'POST',
+      url: '/api/workflows/import',
+      payload: { yaml: JSON.stringify(n8nWorkflow) },
+    });
+    expect(yamlRes.statusCode).toBe(201);
+    expect(yamlRes.json().name).toBe('n8n Demo Flow');
 
     await app.close();
     storage.close();
