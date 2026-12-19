@@ -24,6 +24,66 @@ describe('@breefer/mcp', () => {
     const tools = (list?.result as { tools: Array<{ name: string }> }).tools;
     expect(tools.some((t) => t.name === 'breefer_run_workflow')).toBe(true);
     expect(tools.some((t) => t.name === 'breefer_setup_status')).toBe(true);
+    expect(tools.some((t) => t.name === 'breefer_import_n8n_workflow')).toBe(true);
+    expect(tools.some((t) => t.name === 'breefer_create_custom_node')).toBe(true);
+    expect(tools.some((t) => t.name === 'breefer_update_model_policy')).toBe(true);
+    expect(tools.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it('exposes structuredContent and resources/list + resources/read', async () => {
+    const list = await handleJsonRpcMessage(
+      { jsonrpc: '2.0', id: 5, method: 'resources/list' },
+      { apiBaseUrl: 'http://localhost:4000' },
+    );
+    const resources = (list?.result as { resources: Array<{ uri: string }> }).resources;
+    expect(resources.some((r) => r.uri === 'breefer://nodes')).toBe(true);
+
+    const read = await handleJsonRpcMessage(
+      {
+        jsonrpc: '2.0',
+        id: 6,
+        method: 'resources/read',
+        params: { uri: 'breefer://workflows' },
+      },
+      {
+        apiBaseUrl: 'http://localhost:4000',
+        fetchImpl: async (url) => {
+          expect(url).toBe('http://localhost:4000/api/workflows?limit=100&offset=0');
+          return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
+        },
+      },
+    );
+    const contents = (read?.result as { contents: Array<{ text: string }> }).contents;
+    expect(contents[0]?.text).toContain('"items"');
+  });
+
+  it('sends unknown n8n import payloads to import-n8n and returns structured content', async () => {
+    const res = await handleJsonRpcMessage(
+      {
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: {
+          name: 'breefer_import_n8n_workflow',
+          arguments: { workflow: { name: 'n8n flow', nodes: [], connections: {} } },
+        },
+      },
+      {
+        apiBaseUrl: 'http://localhost:4000',
+        fetchImpl: async (url) => {
+          expect(url).toBe('http://localhost:4000/api/workflows/import-n8n');
+          return new Response(JSON.stringify({ workflow: { id: 'wf-1' }, warnings: [] }), {
+            status: 201,
+          });
+        },
+      },
+    );
+    const result = res?.result as {
+      structuredContent?: { workflow?: { id?: string } };
+      content: Array<{ text: string }>;
+    };
+    expect(result.structuredContent?.workflow?.id).toBe('wf-1');
+    expect(result.content[0]?.text).toContain('wf-1');
   });
 
   it('invokes breefer_health and breefer_run_workflow against API', async () => {

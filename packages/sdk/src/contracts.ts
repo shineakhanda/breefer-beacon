@@ -12,7 +12,8 @@ export type NodeCategory =
   | 'Database'
   | 'Messaging'
   | 'LLM'
-  | 'Utility';
+  | 'Utility'
+  | 'Custom';
 
 export type PortDataType = 'json' | 'text' | 'binary' | 'any';
 
@@ -209,6 +210,7 @@ export interface NodeDefinition {
   readonly parameters: readonly ParameterDefinition[];
   readonly credentials: readonly CredentialRequirement[];
   readonly examples: readonly NodeExample[];
+  readonly custom?: boolean;
   execute(context: NodeExecutionContext): Promise<NodeExecutionResult>;
   poll?(context: {
     parameters: Record<string, unknown>;

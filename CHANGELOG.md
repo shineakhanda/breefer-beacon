@@ -2,6 +2,22 @@
 
 All notable changes to Breefer Beacon will be documented in this file.
 
+## [0.2.0] - 2026-12-19
+
+### Added
+
+- Custom JavaScript node system: create/update/delete/test custom nodes via `/api/custom-nodes` or the new **Custom Nodes** UI tab; persisted in SQLite, registered live in the node palette, with typed parameter forms, credential bindings, SSRF-protected `helpers.fetch`, `helpers.interpolate`, `helpers.sleep`, and timeout/cancellation handling.
+- n8n workflow import: `POST /api/workflows/import-n8n` and automatic detection in `/api/workflows/import`; maps common n8n nodes (manual/webhook/schedule triggers, HTTP Request, Set, IF, Switch, Merge, Wait, Code, splitInBatches/Loop, OpenAI/Anthropic/Gemini/Ollama chat nodes) plus connections, branch ports, expressions, and reports conversion warnings/stats.
+- New `breefer.scheduleTrigger` node and server-side `WorkflowScheduler` for recurring workflow runs (`BREEFER_SCHEDULER_ENABLED=false` to disable).
+- Expanded MCP server from 16 to 30 tools: n8n import, custom node CRUD/test, workflow delete/versions/rollback, audit logs, credential types, model policy updates, run cancellation; all tool results now include `structuredContent`, plus `resources/list`, `resources/templates/list`, and `resources/read` for `breefer://` resources.
+- Custom Nodes tab in the web UI with code editor, ports/parameters JSON editors, test runner, and node list; import button now accepts YAML, JSON, and n8n exports and displays import warnings.
+
+### Changed
+
+- `NodeRegistry` now supports `replace()` and `unregister()` for live custom-node updates.
+- `NodeDefinition` supports an optional `custom` flag surfaced in `GET /api/catalog/nodes`.
+- Audit log event types extended with workflow import and custom node lifecycle events.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

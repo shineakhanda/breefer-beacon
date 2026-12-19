@@ -6,6 +6,7 @@ import YAML from 'yaml';
 import { z } from 'zod';
 import {
   BeaconError,
+  toBeaconError,
   type ExecutionStatus,
   type Logger,
   type WorkflowDefinition,
@@ -22,7 +23,16 @@ import {
   type MetricsCollector,
   WorkflowEngine,
 } from '@breefer/engine';
-import type { CredentialRegistry, NodeRegistry, ProviderRegistry } from '@breefer/sdk';
+import {
+  validateNodeParameters,
+  type CredentialRegistry,
+  type NodeRegistry,
+  type ProviderRegistry,
+} from '@breefer/sdk';
+import { buildCustomNodeDefinition } from './custom-nodes/definition.js';
+import type { CustomNodeRepository } from './custom-nodes/store.js';
+import type { CustomNodeSpec } from './custom-nodes/types.js';
+import { convertN8nWorkflow, looksLikeN8nWorkflow } from './import/n8n.js';
 
 const WorkflowNodeSchema = z.object({
   id: z.string().min(1),
@@ -95,6 +105,130 @@ const UpdatePolicyBodySchema = z.object({
   rules: z.array(PolicyRuleSchema),
 });
 
+const NodePortSchema = z.object({
+  name: z.string().min(1).max(80),
+  type: z.enum(['json', 'text', 'binary', 'any']),
+  description: z.string().max(300).optional(),
+});
+
+const ParameterOptionSchema = z.object({
+  label: z.string().min(1).max(120),
+  value: z.string().max(300),
+});
+
+const ParameterValidationSchema = z.object({
+  min: z.number().optional(),
+  max: z.number().optional(),
+  minLength: z.number().int().min(0).optional(),
+  maxLength: z.number().int().min(0).optional(),
+  pattern: z.string().optional(),
+});
+
+const ParameterUiSchema = z.object({
+  placeholder: z.string().max(300).optional(),
+  helpText: z.string().max(500).optional(),
+  rows: z.number().int().min(1).max(40).optional(),
+  supportsTemplates: z.boolean().optional(),
+  providerField: z.string().max(80).optional(),
+});
+
+const ParameterDefinitionSchema = z.object({
+  name: z.string().min(1).max(80),
+  label: z.string().min(1).max(120),
+  type: z.enum(['string', 'textarea', 'number', 'boolean', 'select', 'json', 'model']),
+  required: z.boolean().optional(),
+  defaultValue: z.unknown().optional(),
+  options: z.array(ParameterOptionSchema).optional(),
+  validation: ParameterValidationSchema.optional(),
+  ui: ParameterUiSchema.optional(),
+});
+
+const CustomNodeSpecSchema = z.object({
+  id: z
+    .string()
+    .min(2)
+    .max(80)
+    .regex(
+      /^(?!breefer\.)[a-zA-Z][a-zA-Z0-9._-]*$/,
+      'Custom node IDs must not start with "breefer." and may only contain letters, numbers, dots, underscores, and dashes.',
+    ),
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).default(''),
+  category: z
+    .enum([
+      'Triggers',
+      'HTTP/API',
+      'Data Transform',
+      'Logic/Flow',
+      'Files',
+      'Database',
+      'Messaging',
+      'LLM',
+      'Utility',
+      'Custom',
+    ])
+    .default('Custom'),
+  icon: z.string().min(1).max(40).default('puzzle'),
+  inputs: z
+    .array(NodePortSchema)
+    .max(10)
+    .default([{ name: 'main', type: 'json' }]),
+  outputs: z
+    .array(NodePortSchema)
+    .max(10)
+    .default([{ name: 'main', type: 'json' }]),
+  parameters: z.array(ParameterDefinitionSchema).max(100).default([]),
+  credentialTypes: z.array(z.string().min(1).max(80)).max(10).default([]),
+  code: z.string().min(1).max(50_000),
+  timeoutMs: z.number().int().min(50).max(30_000).default(2_000),
+});
+
+const TestCustomNodeBodySchema = z.object({
+  id: z.string().optional(),
+  spec: z.unknown().optional(),
+  input: z.record(z.unknown()).default({}),
+  parameters: z.record(z.unknown()).default({}),
+});
+
+function parseImportSource(rawBody: unknown): { source: unknown; name?: string } {
+  let source: unknown = rawBody;
+  let name: string | undefined;
+
+  if (rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)) {
+    const rec = rawBody as Record<string, unknown>;
+    if (typeof rec['name'] === 'string' && rec['name'].trim().length > 0) {
+      name = rec['name'].trim();
+    }
+    if ('workflow' in rec) {
+      source = rec['workflow'];
+    } else if (typeof rec['json'] === 'string') {
+      source = rec['json'];
+    } else if (typeof rec['yaml'] === 'string') {
+      source = rec['yaml'];
+    } else if (typeof rec['data'] === 'string') {
+      source = rec['data'];
+    } else if (rec['data'] !== undefined && typeof rec['data'] === 'object') {
+      source = rec['data'];
+    }
+  }
+
+  if (typeof source === 'string') {
+    try {
+      source = YAML.parse(source) as unknown;
+    } catch (err) {
+      throw new BeaconError({
+        code: 'INVALID_WORKFLOW_DOCUMENT',
+        category: 'validation',
+        message: 'The provided workflow text could not be parsed as JSON or YAML.',
+        fixHint: 'Paste a valid n8n workflow JSON export or Breefer workflow YAML and try again.',
+        cause: err,
+      });
+    }
+  }
+
+  return name !== undefined ? { source, name } : { source };
+}
+
 function parsePagination(query: Record<string, unknown>): { limit: number; offset: number } {
   const rawLimit = Number(query['limit'] ?? 25);
   const rawOffset = Number(query['offset'] ?? 0);
@@ -129,6 +263,7 @@ export interface ServerAppDeps {
   nodeRegistry: NodeRegistry;
   providerRegistry: ProviderRegistry;
   credentialRegistry: CredentialRegistry;
+  customNodeRepository: CustomNodeRepository;
   jobQueue: JobQueue;
   metrics: MetricsCollector;
   logger: Logger;
@@ -278,6 +413,7 @@ export async function createServerApp(deps: ServerAppDeps): Promise<FastifyInsta
       parameters: n.parameters,
       credentials: n.credentials,
       examples: n.examples,
+      custom: n.custom ?? false,
     })),
   }));
 
@@ -473,6 +609,34 @@ export async function createServerApp(deps: ServerAppDeps): Promise<FastifyInsta
       });
     }
 
+    if (looksLikeN8nWorkflow(doc)) {
+      const converted = convertN8nWorkflow(doc);
+      const now = new Date().toISOString();
+      const saved = await deps.workflowRepository.save(
+        {
+          id: randomUUID(),
+          name: converted.name,
+          description: converted.description,
+          version: 1,
+          nodes: converted.nodes,
+          edges: converted.edges,
+          settings: converted.settings,
+          createdAt: now,
+          updatedAt: now,
+        },
+        'Imported from n8n',
+      );
+      await deps.auditLogRepository.append({
+        id: randomUUID(),
+        eventType: 'workflow_imported',
+        actor: 'api',
+        workflowId: saved.id,
+        details: { source: 'n8n', stats: converted.stats, warningCount: converted.warnings.length },
+        timestamp: new Date().toISOString(),
+      });
+      return reply.code(201).send(saved);
+    }
+
     const parsed = SaveWorkflowBodySchema.parse(doc);
     const now = new Date().toISOString();
     const saved = await deps.workflowRepository.save(
@@ -490,6 +654,222 @@ export async function createServerApp(deps: ServerAppDeps): Promise<FastifyInsta
       'Imported from YAML',
     );
     return reply.code(201).send(saved);
+  });
+
+  // n8n workflow import (JSON/YAML export with nodes + connections)
+  app.post('/api/workflows/import-n8n', async (request, reply) => {
+    const { source, name } = parseImportSource(request.body);
+    const result = convertN8nWorkflow(source, name !== undefined ? { name } : {});
+    const now = new Date().toISOString();
+    const saved = await deps.workflowRepository.save(
+      {
+        id: randomUUID(),
+        name: result.name,
+        description: result.description,
+        version: 1,
+        nodes: result.nodes,
+        edges: result.edges,
+        settings: result.settings,
+        createdAt: now,
+        updatedAt: now,
+      },
+      'Imported from n8n',
+    );
+    await deps.auditLogRepository.append({
+      id: randomUUID(),
+      eventType: 'workflow_imported',
+      actor: 'api',
+      workflowId: saved.id,
+      details: { source: 'n8n', stats: result.stats, warningCount: result.warnings.length },
+      timestamp: new Date().toISOString(),
+    });
+    return reply.code(201).send({
+      workflow: saved,
+      warnings: result.warnings,
+      stats: result.stats,
+    });
+  });
+
+  // Custom node management
+  app.get('/api/custom-nodes', async () => ({
+    items: await deps.customNodeRepository.list(),
+  }));
+
+  app.get('/api/custom-nodes/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const record = await deps.customNodeRepository.getById(id);
+    if (!record) {
+      return reply.code(404).send({
+        code: 'CUSTOM_NODE_NOT_FOUND',
+        category: 'not_found',
+        message: `Custom node "${id}" was not found.`,
+        fixHint: 'Refresh the custom node list or create a new custom node.',
+      });
+    }
+    return record;
+  });
+
+  app.post('/api/custom-nodes', async (request, reply) => {
+    const parsed = CustomNodeSpecSchema.parse(request.body);
+    const spec = parsed as unknown as CustomNodeSpec;
+    if (await deps.customNodeRepository.getById(spec.id)) {
+      throw new BeaconError({
+        code: 'DUPLICATE_CUSTOM_NODE_ID',
+        category: 'validation',
+        message: `Custom node "${spec.id}" already exists.`,
+        fixHint: 'Choose a unique node ID or update the existing custom node with PUT.',
+      });
+    }
+    const definition = buildCustomNodeDefinition({
+      ...spec,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    deps.nodeRegistry.register(definition);
+    const saved = await deps.customNodeRepository.save(spec);
+    await deps.auditLogRepository.append({
+      id: randomUUID(),
+      eventType: 'custom_node_created',
+      actor: 'api',
+      resourceId: spec.id,
+      details: { name: spec.name, category: spec.category },
+      timestamp: new Date().toISOString(),
+    });
+    return reply.code(201).send(saved);
+  });
+
+  app.put('/api/custom-nodes/:id', async (request) => {
+    const { id } = request.params as { id: string };
+    const existing = await deps.customNodeRepository.getById(id);
+    if (!existing) {
+      throw new BeaconError({
+        code: 'CUSTOM_NODE_NOT_FOUND',
+        category: 'not_found',
+        message: `Custom node "${id}" was not found.`,
+        fixHint: 'Create the custom node first with POST /api/custom-nodes.',
+      });
+    }
+    const parsed = CustomNodeSpecSchema.parse(request.body);
+    const spec: CustomNodeSpec = { ...(parsed as unknown as CustomNodeSpec), id };
+    const definition = buildCustomNodeDefinition({
+      ...spec,
+      createdAt: existing.createdAt,
+      updatedAt: new Date().toISOString(),
+    });
+    deps.nodeRegistry.replace(definition);
+    const saved = await deps.customNodeRepository.save(spec, existing.createdAt);
+    await deps.auditLogRepository.append({
+      id: randomUUID(),
+      eventType: 'custom_node_updated',
+      actor: 'api',
+      resourceId: spec.id,
+      details: { name: spec.name, category: spec.category },
+      timestamp: new Date().toISOString(),
+    });
+    return saved;
+  });
+
+  app.delete('/api/custom-nodes/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const deleted = await deps.customNodeRepository.delete(id);
+    if (!deleted) {
+      return reply.code(404).send({
+        code: 'CUSTOM_NODE_NOT_FOUND',
+        category: 'not_found',
+        message: `Custom node "${id}" was not found.`,
+        fixHint: 'Refresh the custom node list.',
+      });
+    }
+    deps.nodeRegistry.unregister(id);
+    await deps.auditLogRepository.append({
+      id: randomUUID(),
+      eventType: 'custom_node_deleted',
+      actor: 'api',
+      resourceId: id,
+      details: {},
+      timestamp: new Date().toISOString(),
+    });
+    return { deleted: true, id };
+  });
+
+  app.post('/api/custom-nodes/test', async (request, reply) => {
+    const body = TestCustomNodeBodySchema.parse(request.body ?? {});
+    let spec: CustomNodeSpec | null = null;
+
+    if (body.spec !== undefined) {
+      spec = CustomNodeSpecSchema.parse(body.spec) as unknown as CustomNodeSpec;
+    } else if (body.id) {
+      spec = await deps.customNodeRepository.getById(body.id);
+    }
+
+    if (!spec) {
+      return reply.code(404).send({
+        code: 'CUSTOM_NODE_NOT_FOUND',
+        category: 'not_found',
+        message: 'Provide an existing custom node id or a node spec to test.',
+        fixHint: 'Save the custom node first or include the full spec in the test request.',
+      });
+    }
+
+    const now = new Date().toISOString();
+    let definition;
+    try {
+      definition = buildCustomNodeDefinition({ ...spec, createdAt: now, updatedAt: now });
+    } catch (err) {
+      const beaconErr = toBeaconError(err);
+      return reply.code(400).send({
+        ok: false,
+        error: {
+          code: beaconErr.code,
+          category: beaconErr.category,
+          message: beaconErr.message,
+          fixHint: beaconErr.fixHint,
+        },
+      });
+    }
+
+    try {
+      const validatedParams = validateNodeParameters(
+        spec.id,
+        definition.parameters,
+        body.parameters,
+      );
+      const result = await definition.execute({
+        runId: 'custom-node-test',
+        workflowId: 'custom-node-test',
+        nodeId: spec.id,
+        correlationId: 'custom-node-test',
+        input: body.input,
+        parameters: validatedParams,
+        credentials: {},
+        signal: AbortSignal.timeout(spec.timeoutMs + 1000),
+        logger: deps.logger.child({ nodeId: spec.id }),
+        reportProgress: () => {},
+        emitStreamChunk: () => {},
+        getProvider: () => {
+          throw new BeaconError({
+            code: 'PROVIDER_NOT_AVAILABLE',
+            category: 'not_found',
+            message: 'LLM providers are not available inside isolated custom node tests.',
+            fixHint: 'Run a workflow to test custom nodes that call providers.',
+          });
+        },
+        assertModelAllowed: async () => {},
+        recordTokenUsage: () => {},
+      });
+      return { ok: true, output: result };
+    } catch (err) {
+      const beaconErr = toBeaconError(err);
+      return reply.code(200).send({
+        ok: false,
+        error: {
+          code: beaconErr.code,
+          category: beaconErr.category,
+          message: beaconErr.message,
+          fixHint: beaconErr.fixHint,
+        },
+      });
+    }
   });
 
   // Inbound Webhook Trigger Endpoint

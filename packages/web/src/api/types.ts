@@ -43,6 +43,7 @@ export interface NodeCatalogItem {
   outputs: NodePort[];
   parameters: ParameterDefinition[];
   credentials: Array<{ type: string; required: boolean; description?: string }>;
+  custom?: boolean;
 }
 
 export interface ProviderModelItem {
@@ -219,4 +220,50 @@ export interface PaginatedResult<T> {
   total: number;
   limit: number;
   offset: number;
+}
+
+export interface CustomNodeSpecInput {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  icon: string;
+  inputs: NodePort[];
+  outputs: NodePort[];
+  parameters: ParameterDefinition[];
+  credentialTypes: string[];
+  code: string;
+  timeoutMs: number;
+}
+
+export interface CustomNodeRecord extends CustomNodeSpecInput {
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomNodeTestResponse {
+  ok: boolean;
+  output?: {
+    port: string;
+    data: Record<string, unknown>;
+  };
+  error?: {
+    code: string;
+    category: string;
+    message: string;
+    fixHint: string;
+  };
+}
+
+export interface N8nImportResponse {
+  workflow: WorkflowDefinition;
+  warnings: string[];
+  stats: {
+    totalNodes: number;
+    mappedNodes: number;
+    placeholderNodes: number;
+    skippedNodes: number;
+    importedEdges: number;
+    warnings: number;
+  };
 }

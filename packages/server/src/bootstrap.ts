@@ -7,6 +7,7 @@ import { llmChatNode } from '@breefer/node-llm-chat';
 import { loopForEachNode } from '@breefer/node-loop-foreach';
 import { manualTriggerNode } from '@breefer/node-manual-trigger';
 import { mergeCombineNode } from '@breefer/node-merge-combine';
+import { scheduleTriggerNode } from '@breefer/node-schedule-trigger';
 import { switchRouterNode } from '@breefer/node-switch-router';
 import { webhookTriggerNode } from '@breefer/node-webhook-trigger';
 import { claudeCredentialType, createClaudeProvider } from '@breefer/provider-claude';
@@ -38,6 +39,7 @@ export function createDefaultRegistries(overrides?: {
   const nodeRegistry = new NodeRegistry();
   nodeRegistry.register(manualTriggerNode);
   nodeRegistry.register(webhookTriggerNode);
+  nodeRegistry.register(scheduleTriggerNode);
   nodeRegistry.register(
     createHttpRequestNode(overrides?.httpFetchImpl ? { fetchImpl: overrides.httpFetchImpl } : {}),
   );

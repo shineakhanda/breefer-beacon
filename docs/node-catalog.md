@@ -2,19 +2,20 @@
 
 > Generated automatically from registered node metadata via `pnpm docs:catalog`. Do not edit manually.
 
-| ID                       | Name            | Category       | Version | Description                                                                 |
-| ------------------------ | --------------- | -------------- | ------- | --------------------------------------------------------------------------- |
-| `breefer.jsonTransform`  | JSON Transform  | Data Transform | 1.0.0   | Builds a reshaped JSON object using {{input.*}} template mappings.          |
-| `breefer.httpRequest`    | HTTP Request    | HTTP/API       | 1.0.0   | Sends an outbound HTTP/HTTPS request with SSRF protection.                  |
-| `breefer.llmChat`        | LLM Chat        | LLM            | 1.0.0   | Generates or streams a completion from a configured LLM provider.           |
-| `breefer.loopForEach`    | For Each (Loop) | Logic/Flow     | 1.0.0   | Maps over an array field with a max-iteration guard.                        |
-| `breefer.ifCondition`    | IF Condition    | Logic/Flow     | 1.0.0   | Routes execution down the true or false branch based on a comparison.       |
-| `breefer.mergeCombine`   | Merge Branches  | Logic/Flow     | 1.0.0   | Combines incoming branch payloads into a single object.                     |
-| `breefer.switchRouter`   | Switch Router   | Logic/Flow     | 1.0.0   | Routes execution to case1, case2, case3, or default based on a field value. |
-| `breefer.delayWait`      | Wait / Delay    | Logic/Flow     | 1.0.0   | Pauses execution for a specified duration in milliseconds (cancellable).    |
-| `breefer.manualTrigger`  | Manual Trigger  | Triggers       | 1.0.0   | Starts a workflow manually with an optional JSON payload.                   |
-| `breefer.webhookTrigger` | Webhook Trigger | Triggers       | 1.0.0   | Starts a workflow when POST /api/webhooks/:workflowId is called.            |
-| `breefer.codeEval`       | Code (JS)       | Utility        | 1.0.0   | Transforms input JSON using a timeout-bounded JavaScript expression.        |
+| ID                        | Name             | Category       | Version | Description                                                                               |
+| ------------------------- | ---------------- | -------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `breefer.jsonTransform`   | JSON Transform   | Data Transform | 1.0.0   | Builds a reshaped JSON object using {{input.*}} template mappings.                        |
+| `breefer.httpRequest`     | HTTP Request     | HTTP/API       | 1.0.0   | Sends an outbound HTTP/HTTPS request with SSRF protection.                                |
+| `breefer.llmChat`         | LLM Chat         | LLM            | 1.0.0   | Generates or streams a completion from a configured LLM provider.                         |
+| `breefer.loopForEach`     | For Each (Loop)  | Logic/Flow     | 1.0.0   | Maps over an array field with a max-iteration guard.                                      |
+| `breefer.ifCondition`     | IF Condition     | Logic/Flow     | 1.0.0   | Routes execution down the true or false branch based on a comparison.                     |
+| `breefer.mergeCombine`    | Merge Branches   | Logic/Flow     | 1.0.0   | Combines incoming branch payloads into a single object.                                   |
+| `breefer.switchRouter`    | Switch Router    | Logic/Flow     | 1.0.0   | Routes execution to case1, case2, case3, or default based on a field value.               |
+| `breefer.delayWait`       | Wait / Delay     | Logic/Flow     | 1.0.0   | Pauses execution for a specified duration in milliseconds (cancellable).                  |
+| `breefer.manualTrigger`   | Manual Trigger   | Triggers       | 1.0.0   | Starts a workflow manually with an optional JSON payload.                                 |
+| `breefer.scheduleTrigger` | Schedule Trigger | Triggers       | 1.0.0   | Starts a workflow automatically on a recurring interval managed by the Breefer scheduler. |
+| `breefer.webhookTrigger`  | Webhook Trigger  | Triggers       | 1.0.0   | Starts a workflow when POST /api/webhooks/:workflowId is called.                          |
+| `breefer.codeEval`        | Code (JS)        | Utility        | 1.0.0   | Transforms input JSON using a timeout-bounded JavaScript expression.                      |
 
 ## JSON Transform (`breefer.jsonTransform`)
 
@@ -160,6 +161,21 @@
 | Name             | Label                  | Type   | Required | Default                                            |
 | ---------------- | ---------------------- | ------ | -------- | -------------------------------------------------- |
 | `defaultPayload` | Default Payload (JSON) | `json` | No       | `{"topic":"Quarterly engineering status summary"}` |
+
+## Schedule Trigger (`breefer.scheduleTrigger`)
+
+- **Category**: Triggers
+- **Version**: 1.0.0
+- **Description**: Starts a workflow automatically on a recurring interval managed by the Breefer scheduler.
+- **Inputs**: None (Trigger)
+- **Outputs**: `main` (json)
+
+### Parameters
+
+| Name              | Label                           | Type      | Required | Default |
+| ----------------- | ------------------------------- | --------- | -------- | ------- |
+| `intervalSeconds` | Interval (seconds)              | `number`  | Yes      | `300`   |
+| `runOnStart`      | Run immediately on server start | `boolean` | No       | `false` |
 
 ## Webhook Trigger (`breefer.webhookTrigger`)
 
