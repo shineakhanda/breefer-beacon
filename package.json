@@ -1,0 +1,35 @@
+{
+  "name": "breefer-beacon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source, self-hosted, multi-LLM workflow automation platform",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/run-all.mjs dev",
+    "start": "node scripts/run-all.mjs start",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "format": "prettier --write .",
+    "dev:server": "pnpm --filter @breefer/server dev",
+    "dev:web": "pnpm --filter @breefer/web dev",
+    "docs:catalog": "node scripts/generate-node-catalog.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "@types/node": "^22.13.10",
+    "eslint": "^9.22.0",
+    "eslint-plugin-import-x": "^4.10.3",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vitest": "^3.0.9"
+  }
+}

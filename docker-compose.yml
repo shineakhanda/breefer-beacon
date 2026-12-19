@@ -1,0 +1,31 @@
+services:
+  server:
+    build:
+      context: .
+      target: server
+    ports:
+      - '4000:4000'
+    environment:
+      PORT: '4000'
+      HOST: '0.0.0.0'
+      NODE_ENV: 'production'
+      BREEFER_DB_DRIVER: 'sqlite'
+      BREEFER_SQLITE_PATH: '/data/breefer.db'
+      BREEFER_MASTER_KEY: '${BREEFER_MASTER_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}'
+      BREEFER_POLICY_FILE: '/app/config/model-policy.yaml'
+      BREEFER_CORS_ORIGIN: 'http://localhost:8080'
+    volumes:
+      - breefer_data:/data
+      - ./config:/app/config
+
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - '8080:80'
+    depends_on:
+      - server
+
+volumes:
+  breefer_data:

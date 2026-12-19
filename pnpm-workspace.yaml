@@ -1,0 +1,8 @@
+packages:
+  - 'packages/*'
+  - 'packages/nodes/*'
+  - 'packages/providers/*'
+  - 'plugins/*'
+
+allowBuilds:
+  esbuild: true

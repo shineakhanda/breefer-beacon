@@ -1,0 +1,42 @@
+# Default Workspace Model Policy
+# Admins can edit this file or manage rules in Model Policy UI.
+# Evaluation order: explicit deny rules take precedence over allow rules,
+# followed by defaultAction.
+version: 1
+defaultAction: allow
+rules:
+  - id: allow-gemini-25-flash
+    effect: allow
+    provider: gemini
+    model: gemini-2.5-flash
+    reason: Approved default low-latency model
+  - id: allow-gemini-25-pro
+    effect: allow
+    provider: gemini
+    model: gemini-2.5-pro
+    reason: Approved reasoning model
+  - id: allow-claude-family
+    effect: allow
+    provider: claude
+    model: claude-*
+    reason: Approved Anthropic Claude models
+  - id: allow-deepseek-family
+    effect: allow
+    provider: deepseek
+    model: deepseek-*
+    reason: Approved DeepSeek models
+  - id: allow-openrouter-default
+    effect: allow
+    provider: openrouter
+    model: '*'
+    reason: Approved OpenRouter routed models
+  - id: allow-openai-compatible-default
+    effect: allow
+    provider: openai_compatible
+    model: '*'
+    reason: Approved self-hosted and OpenAI-compatible models
+  - id: example-deny-legacy-preview
+    effect: deny
+    provider: gemini
+    model: gemini-1.0-pro
+    reason: Deprecated model disabled by default workspace policy
