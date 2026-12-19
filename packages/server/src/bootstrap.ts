@@ -4,7 +4,9 @@ import { delayWaitNode } from '@breefer/node-delay-wait';
 import { createHttpRequestNode } from '@breefer/node-http-request';
 import { jsonTransformNode } from '@breefer/node-json-transform';
 import { llmChatNode } from '@breefer/node-llm-chat';
+import { loopForEachNode } from '@breefer/node-loop-foreach';
 import { manualTriggerNode } from '@breefer/node-manual-trigger';
+import { mergeCombineNode } from '@breefer/node-merge-combine';
 import { switchRouterNode } from '@breefer/node-switch-router';
 import { webhookTriggerNode } from '@breefer/node-webhook-trigger';
 import { claudeCredentialType, createClaudeProvider } from '@breefer/provider-claude';
@@ -42,6 +44,8 @@ export function createDefaultRegistries(overrides?: {
   nodeRegistry.register(llmChatNode);
   nodeRegistry.register(conditionIfNode);
   nodeRegistry.register(switchRouterNode);
+  nodeRegistry.register(loopForEachNode);
+  nodeRegistry.register(mergeCombineNode);
   nodeRegistry.register(jsonTransformNode);
   nodeRegistry.register(delayWaitNode);
   nodeRegistry.register(codeEvalNode);

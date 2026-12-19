@@ -7,7 +7,9 @@
 | `breefer.jsonTransform`  | JSON Transform  | Data Transform | 1.0.0   | Builds a reshaped JSON object using {{input.*}} template mappings.          |
 | `breefer.httpRequest`    | HTTP Request    | HTTP/API       | 1.0.0   | Sends an outbound HTTP/HTTPS request with SSRF protection.                  |
 | `breefer.llmChat`        | LLM Chat        | LLM            | 1.0.0   | Generates or streams a completion from a configured LLM provider.           |
+| `breefer.loopForEach`    | For Each (Loop) | Logic/Flow     | 1.0.0   | Maps over an array field with a max-iteration guard.                        |
 | `breefer.ifCondition`    | IF Condition    | Logic/Flow     | 1.0.0   | Routes execution down the true or false branch based on a comparison.       |
+| `breefer.mergeCombine`   | Merge Branches  | Logic/Flow     | 1.0.0   | Combines incoming branch payloads into a single object.                     |
 | `breefer.switchRouter`   | Switch Router   | Logic/Flow     | 1.0.0   | Routes execution to case1, case2, case3, or default based on a field value. |
 | `breefer.delayWait`      | Wait / Delay    | Logic/Flow     | 1.0.0   | Pauses execution for a specified duration in milliseconds (cancellable).    |
 | `breefer.manualTrigger`  | Manual Trigger  | Triggers       | 1.0.0   | Starts a workflow manually with an optional JSON payload.                   |
@@ -68,6 +70,22 @@
 | `stream`       | Stream Tokens                    | `boolean`  | No       | `true`                                                           |
 | `jsonMode`     | JSON Output Mode                 | `boolean`  | No       | `false`                                                          |
 
+## For Each (Loop) (`breefer.loopForEach`)
+
+- **Category**: Logic/Flow
+- **Version**: 1.0.0
+- **Description**: Maps over an array field with a max-iteration guard.
+- **Inputs**: `main` (json)
+- **Outputs**: `main` (json)
+
+### Parameters
+
+| Name            | Label                | Type     | Required | Default      |
+| --------------- | -------------------- | -------- | -------- | ------------ |
+| `itemsPath`     | Array Field Path     | `string` | Yes      | `"items"`    |
+| `itemTemplate`  | Per-Item Template    | `string` | Yes      | `"{{item}}"` |
+| `maxIterations` | Max Iterations Guard | `number` | Yes      | `100`        |
+
 ## IF Condition (`breefer.ifCondition`)
 
 - **Category**: Logic/Flow
@@ -83,6 +101,20 @@
 | `leftValue`  | Left Value (template supported) | `string` | Yes      | `"{{input.status}}"` |
 | `operator`   | Operator                        | `select` | Yes      | `"equals"`           |
 | `rightValue` | Right Value                     | `string` | No       | `""`                 |
+
+## Merge Branches (`breefer.mergeCombine`)
+
+- **Category**: Logic/Flow
+- **Version**: 1.0.0
+- **Description**: Combines incoming branch payloads into a single object.
+- **Inputs**: `main` (json)
+- **Outputs**: `main` (json)
+
+### Parameters
+
+| Name   | Label      | Type     | Required | Default     |
+| ------ | ---------- | -------- | -------- | ----------- |
+| `mode` | Merge Mode | `select` | Yes      | `"shallow"` |
 
 ## Switch Router (`breefer.switchRouter`)
 

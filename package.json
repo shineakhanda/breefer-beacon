@@ -10,8 +10,10 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
+    "setup": "node scripts/setup.mjs",
     "dev": "node scripts/run-all.mjs dev",
     "start": "node scripts/run-all.mjs start",
+    "mcp": "node packages/mcp/dist/index.js",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",

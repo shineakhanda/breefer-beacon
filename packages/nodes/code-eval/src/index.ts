@@ -68,11 +68,8 @@ export const codeEvalNode: NodeDefinition = defineNode({
       const errMsg =
         err instanceof Error
           ? err.message
-          : err &&
-              typeof err === 'object' &&
-              'message' in err &&
-              typeof (err as { message: unknown }).message === 'string'
-            ? (err as { message: string }).message
+          : err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+            ? err.message
             : 'runtime error';
       throw new BeaconError({
         code: 'CODE_EVAL_ERROR',

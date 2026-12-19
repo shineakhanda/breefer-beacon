@@ -11,39 +11,44 @@ if (mode === 'start' && !existsSync(resolve(rootDir, 'packages/server/dist/index
 }
 
 const isWin = process.platform === 'win32';
-const pnpmCmd = isWin ? 'pnpm.cmd' : 'pnpm';
+const baseEnv = {
+  ...process.env,
+  BREEFER_SQLITE_PATH: process.env['BREEFER_SQLITE_PATH'] ?? resolve(rootDir, 'data/breefer.db'),
+  BREEFER_POLICY_FILE:
+    process.env['BREEFER_POLICY_FILE'] ?? resolve(rootDir, 'config/model-policy.yaml'),
+};
+
+function spawnPnpm(args, env) {
+  if (isWin) {
+    return spawn(`pnpm.cmd ${args.join(' ')}`, {
+      cwd: rootDir,
+      stdio: 'inherit',
+      shell: true,
+      env,
+    });
+  }
+  return spawn('pnpm', args, {
+    cwd: rootDir,
+    stdio: 'inherit',
+    env,
+  });
+}
 
 const serverProc =
   mode === 'start'
-    ? spawn('node', ['packages/server/dist/index.js'], {
+    ? spawn(process.execPath, ['packages/server/dist/index.js'], {
         cwd: rootDir,
         stdio: 'inherit',
-        env: process.env,
+        env: baseEnv,
       })
-    : spawn(pnpmCmd, ['--filter', '@breefer/server', 'exec', 'tsx', 'watch', 'src/index.ts'], {
-        cwd: rootDir,
-        stdio: 'inherit',
-        shell: isWin,
-        env: {
-          ...process.env,
-          BREEFER_SQLITE_PATH:
-            process.env['BREEFER_SQLITE_PATH'] ?? resolve(rootDir, 'data/breefer.db'),
-          BREEFER_POLICY_FILE:
-            process.env['BREEFER_POLICY_FILE'] ?? resolve(rootDir, 'config/model-policy.yaml'),
-        },
-      });
+    : spawnPnpm(['--filter', '@breefer/server', 'exec', 'tsx', 'watch', 'src/index.ts'], baseEnv);
 
 const webArgs =
   mode === 'start'
     ? ['--filter', '@breefer/web', 'preview', '--port', '5173', '--host']
     : ['--filter', '@breefer/web', 'dev'];
 
-const webProc = spawn(pnpmCmd, webArgs, {
-  cwd: rootDir,
-  stdio: 'inherit',
-  shell: isWin,
-  env: process.env,
-});
+const webProc = spawnPnpm(webArgs, baseEnv);
 
 function shutdown(signal) {
   serverProc.kill(signal);

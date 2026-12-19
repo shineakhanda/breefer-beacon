@@ -12,12 +12,12 @@ An open-source, self-hosted, node-based workflow automation platform with first-
 | `openrouter`        | `@breefer/provider-openrouter`        | OpenRouter API key (routes Claude, GPT, DeepSeek, Gemini, Llama)                |
 | `openai_compatible` | `@breefer/provider-openai-compatible` | Custom `baseUrl` + optional `apiKey` (Ollama, vLLM, LM Studio, LiteLLM, OpenAI) |
 
-## Included Nodes (9)
+## Included Nodes (11)
 
 - **Triggers**: `Manual Trigger`, `Webhook Trigger` (`POST/GET /api/webhooks/:workflowId`)
 - **HTTP/API**: `HTTP Request` (with SSRF private-IP protection)
 - **LLM**: `LLM Chat` (streaming, token/cost accounting, custom model override, server-side policy check)
-- **Logic/Flow**: `IF Condition` (`true`/`false` branch), `Switch Router` (`case1`/`case2`/`case3`/`default`), `Wait / Delay` (cancellable)
+- **Logic/Flow**: `IF Condition` (`true`/`false` branch), `Switch Router` (`case1`/`case2`/`case3`/`default`), `For Each (Loop)` (`maxIterations` guard), `Merge Branches`, `Wait / Delay` (cancellable)
 - **Data Transform**: `JSON Transform` (`{{input.*}}` mapping)
 - **Utility**: `Code (JS)` (timeout-bounded `node:vm` transform)
 
@@ -43,10 +43,19 @@ See the generated [Node Catalog](./docs/node-catalog.md) for full parameter tabl
 Requirements: Node.js >= 22, pnpm >= 10.
 
 ```bash
-cp .env.example .env
+pnpm setup        # cross-platform: creates data/ and .env with random BREEFER_MASTER_KEY
 pnpm install
-pnpm dev
+pnpm dev          # starts API (http://localhost:4000) + Web UI (http://localhost:5173)
 ```
+
+MCP control server (for Claude Desktop, Antigravity, Codex, Cursor):
+
+```bash
+pnpm build
+pnpm mcp
+```
+
+See [MCP Setup Guide](./docs/guides/mcp-setup.md) and [Self-Hosting Guide](./docs/guides/self-hosting.md).
 
 Starts:
 

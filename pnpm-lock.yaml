@@ -57,6 +57,15 @@ importers:
         specifier: ^3.0.9
         version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
 
+  packages/mcp:
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
+
   packages/nodes/code-eval:
     dependencies:
       '@breefer/core':
@@ -153,7 +162,39 @@ importers:
         specifier: ^3.0.9
         version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
 
+  packages/nodes/loop-foreach:
+    dependencies:
+      '@breefer/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@breefer/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
+
   packages/nodes/manual-trigger:
+    dependencies:
+      '@breefer/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@breefer/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/nodes/merge-combine:
     dependencies:
       '@breefer/core':
         specifier: workspace:*
@@ -320,9 +361,15 @@ importers:
       '@breefer/node-llm-chat':
         specifier: workspace:*
         version: link:../nodes/llm-chat
+      '@breefer/node-loop-foreach':
+        specifier: workspace:*
+        version: link:../nodes/loop-foreach
       '@breefer/node-manual-trigger':
         specifier: workspace:*
         version: link:../nodes/manual-trigger
+      '@breefer/node-merge-combine':
+        specifier: workspace:*
+        version: link:../nodes/merge-combine
       '@breefer/node-switch-router':
         specifier: workspace:*
         version: link:../nodes/switch-router
