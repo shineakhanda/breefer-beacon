@@ -20,6 +20,15 @@ export function CommandPalette(props: CommandPaletteProps) {
     if (!props.open) setQuery('');
   }, [props.open]);
 
+  useEffect(() => {
+    if (!props.open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') props.onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [props.open, props.onClose]);
+
   if (!props.open) return null;
 
   const q = query.trim().toLowerCase();

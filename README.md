@@ -34,8 +34,8 @@ See the generated [Node Catalog](./docs/node-catalog.md) for full parameter tabl
 - Scheduled workflows: `Schedule Trigger` nodes are executed automatically by the server scheduler (disable with `BREEFER_SCHEDULER_ENABLED=false`)
 - MCP control server: 32 tools plus `breefer://` resources for AI agents/clients, returning JSON text + `structuredContent`
 - Discover gallery: one-click workflow templates, runnable starter automations, and a built-in MCP connect hub with copy-ready configs for Claude Desktop, Cursor, and Codex
-- Customizable UI studio: warm editorial light/dark themes, six accent presets, canvas patterns (dots/grid/blueprint/plain), node shape styles, density, text size, and reduced-motion toggle saved per browser
-- Canvas craft: category-colored node cards with SVG icons, drag-and-drop from the palette, fit-to-view, auto-arrange, minimap toggle, and searchable/collapsible node groups
+- Customizable UI studio: warm editorial light/dark themes, six accent presets plus a custom color picker, canvas patterns (dots/grid/blueprint/plain), node shape styles, density, text size, and reduced-motion toggle saved per browser
+- Canvas craft: category-colored node cards with SVG icons, drag-and-drop from the palette, drag-to-connect ports, fit-to-view, auto-arrange, clickable minimap, and searchable/collapsible node groups
 - Version diff & rollback: automatic version snapshots with visual JSON diffing
 - Cost & latency analytics: live token and USD aggregations per workflow and per model
 - Envelope-encrypted credentials: AES-256-GCM per-credential DEK wrapped by `BREEFER_MASTER_KEY`, write-only API, automatic log/history redaction
@@ -48,7 +48,7 @@ See the generated [Node Catalog](./docs/node-catalog.md) for full parameter tabl
 
 ### Local Development
 
-Requirements: Node.js >= 22, pnpm >= 10.
+Requirements: Node.js >= 22, pnpm >= 10. Everything runs locally with SQLite — **no Vercel, Supabase, or cloud database/account is required** (the project has zero cloud-platform dependencies).
 
 ```bash
 pnpm setup        # cross-platform: creates data/ and .env with random BREEFER_MASTER_KEY

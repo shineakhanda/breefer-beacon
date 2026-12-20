@@ -6,6 +6,7 @@ export type FontScale = 'sm' | 'md' | 'lg';
 
 export interface UiSettings {
   accent: AccentPreset;
+  customAccent: string | null;
   canvas: CanvasPattern;
   nodeShape: NodeShape;
   density: Density;
@@ -68,6 +69,7 @@ export const ACCENT_PRESETS: Record<AccentPreset, AccentPresetDefinition> = {
 
 export const DEFAULT_UI_SETTINGS: UiSettings = {
   accent: 'beacon',
+  customAccent: null,
   canvas: 'dots',
   nodeShape: 'soft',
   density: 'cozy',
@@ -95,6 +97,10 @@ export function loadUiSettings(): UiSettings {
       accent: ACCENT_IDS.includes(parsed.accent as AccentPreset)
         ? (parsed.accent as AccentPreset)
         : DEFAULT_UI_SETTINGS.accent,
+      customAccent:
+        typeof parsed.customAccent === 'string' && parseHexColor(parsed.customAccent)
+          ? parsed.customAccent
+          : null,
       canvas: CANVAS_IDS.includes(parsed.canvas as CanvasPattern)
         ? (parsed.canvas as CanvasPattern)
         : DEFAULT_UI_SETTINGS.canvas,
@@ -124,11 +130,74 @@ export function saveUiSettings(settings: UiSettings): void {
   }
 }
 
+interface Rgb {
+  r: number;
+  g: number;
+  b: number;
+}
+
+function parseHexColor(hex: string): Rgb | null {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return null;
+  const value = match[1];
+  if (!value) return null;
+  return {
+    r: Number.parseInt(value.slice(0, 2), 16),
+    g: Number.parseInt(value.slice(2, 4), 16),
+    b: Number.parseInt(value.slice(4, 6), 16),
+  };
+}
+
+function rgbToHex({ r, g, b }: Rgb): string {
+  const channel = (value: number) =>
+    Math.max(0, Math.min(255, Math.round(value)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${channel(r)}${channel(g)}${channel(b)}`;
+}
+
+function mixHexColor(from: string, to: string, weightTo: number): string {
+  const a = parseHexColor(from);
+  const b = parseHexColor(to);
+  if (!a || !b) return from;
+  return rgbToHex({
+    r: a.r * (1 - weightTo) + b.r * weightTo,
+    g: a.g * (1 - weightTo) + b.g * weightTo,
+    b: a.b * (1 - weightTo) + b.b * weightTo,
+  });
+}
+
+function relativeBrightness(hex: string): number {
+  const rgb = parseHexColor(hex);
+  if (!rgb) return 0;
+  return (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
+}
+
+export function deriveCustomAccentColors(hex: string, theme: 'light' | 'dark'): AccentColors {
+  const base = parseHexColor(hex) ? hex : '#f59e0b';
+  if (theme === 'dark') {
+    const accent = mixHexColor(base, '#ffffff', 0.22);
+    const hover = mixHexColor(base, '#ffffff', 0.42);
+    const subtle = mixHexColor(base, '#0b0f14', 0.78);
+    const contrast = relativeBrightness(accent) > 0.55 ? '#141210' : '#ffffff';
+    return { accent, hover, subtle, contrast };
+  }
+  const accent = mixHexColor(base, '#000000', 0.12);
+  const hover = mixHexColor(base, '#000000', 0.28);
+  const subtle = mixHexColor(base, '#ffffff', 0.86);
+  const contrast = relativeBrightness(accent) > 0.58 ? '#141210' : '#ffffff';
+  return { accent, hover, subtle, contrast };
+}
+
 export function applyUiSettings(settings: UiSettings, theme: 'light' | 'dark'): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const preset = ACCENT_PRESETS[settings.accent];
-  const colors = theme === 'dark' ? preset.dark : preset.light;
+  const colors = settings.customAccent
+    ? deriveCustomAccentColors(settings.customAccent, theme)
+    : theme === 'dark'
+      ? preset.dark
+      : preset.light;
 
   root.setAttribute('data-theme', theme);
   root.setAttribute('data-canvas', settings.canvas);

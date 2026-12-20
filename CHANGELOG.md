@@ -12,6 +12,8 @@ All notable changes to Breefer Beacon will be documented in this file.
 - Canvas improvements: drag-and-drop nodes from the palette onto the canvas, fit-to-view, auto-arrange graph layout, minimap toggle, zoom percentage readout, collapsible/searchable palette categories, and workflow search.
 - New MCP tools `breefer_list_templates` and `breefer_create_workflow_from_template` (32 total).
 - Inspector timeout control for node execution budgets.
+- UI polish: drag directly from an output port to a target input port with a live connecting curve, clickable minimap with viewport rectangle, custom accent color picker with derived hover/subtle/contrast colors, live preview follows the selected canvas pattern, Escape closes modals, selected-edge delete hint, and localized labels throughout.
+- Documentation: explicit local-first guarantee (no Vercel, Supabase, or cloud database dependencies).
 
 ## [0.2.0] - 2026-12-19
 

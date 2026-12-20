@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { WorkflowDefinition, WorkflowVersion } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -40,6 +40,15 @@ export function VersionsModal({
   const [selectedVersion, setSelectedVersion] = useState<number | null>(
     versions[0]?.version ?? null,
   );
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   const selectedObj = versions.find((v) => v.version === (selectedVersion ?? versions[0]?.version));
 

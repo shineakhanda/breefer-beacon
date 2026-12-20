@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   ACCENT_PRESETS,
   DEFAULT_UI_SETTINGS,
@@ -35,11 +36,21 @@ export function AppearanceModal({
   onClose,
 }: AppearanceModalProps) {
   const { t } = useI18n();
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const accentEntries = Object.entries(ACCENT_PRESETS) as Array<
     [AccentPreset, AccentPresetDefinition]
   >;
+  const previewSwatch = settings.customAccent ?? ACCENT_PRESETS[settings.accent].swatch;
 
   const update = <K extends keyof UiSettings>(key: K, value: UiSettings[K]) => {
     onChange({ ...settings, [key]: value });
@@ -88,22 +99,48 @@ export function AppearanceModal({
               <div className="appearance-section">
                 <div className="appearance-title">{t('appearance.accent')}</div>
                 <div className="swatch-grid">
-                  {accentEntries.map(([id, preset]) => (
+                  {accentEntries.map(([id, preset]) => {
+                    const active = settings.accent === id && !settings.customAccent;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className={`swatch-btn${active ? ' active' : ''}`}
+                        onClick={() => onChange({ ...settings, accent: id, customAccent: null })}
+                        aria-pressed={active}
+                      >
+                        <span
+                          className="swatch-dot"
+                          style={{ background: preset.swatch }}
+                          aria-hidden="true"
+                        />
+                        <span>{t(preset.labelKey)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="custom-accent-row">
+                  <input
+                    type="color"
+                    className="color-input"
+                    aria-label={t('appearance.customAccent')}
+                    value={previewSwatch}
+                    onChange={(e) => onChange({ ...settings, customAccent: e.target.value })}
+                  />
+                  <span className="field-help">
+                    {settings.customAccent
+                      ? t('appearance.customAccentSet', { color: settings.customAccent })
+                      : t('appearance.customAccentHint')}
+                  </span>
+                  {settings.customAccent && (
                     <button
-                      key={id}
                       type="button"
-                      className={`swatch-btn${settings.accent === id ? ' active' : ''}`}
-                      onClick={() => update('accent', id)}
-                      aria-pressed={settings.accent === id}
+                      className="btn btn-sm"
+                      onClick={() => onChange({ ...settings, customAccent: null })}
                     >
-                      <span
-                        className="swatch-dot"
-                        style={{ background: preset.swatch }}
-                        aria-hidden="true"
-                      />
-                      <span>{t(preset.labelKey)}</span>
+                      {t('appearance.usePreset')}
                     </button>
-                  ))}
+                  )}
                 </div>
               </div>
 
@@ -197,7 +234,7 @@ export function AppearanceModal({
               </div>
             </div>
 
-            <div className="appearance-preview">
+            <div className="appearance-preview" data-canvas={settings.canvas}>
               <div className="appearance-title">{t('appearance.preview')}</div>
               <div className="preview-canvas">
                 <div className="preview-node cat-llm">
@@ -220,10 +257,10 @@ export function AppearanceModal({
                 </div>
                 <div className="preview-actions">
                   <button type="button" className="btn btn-sm btn-primary">
-                    Run workflow
+                    {t('workflow.run')}
                   </button>
                   <button type="button" className="btn btn-sm">
-                    Save
+                    {t('workflow.save')}
                   </button>
                 </div>
               </div>

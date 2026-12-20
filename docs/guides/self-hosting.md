@@ -5,6 +5,10 @@
 - **Node.js** `>= 22` (uses built-in `node:sqlite`, so no native compiler is needed on Windows, macOS, or Linux)
 - **pnpm** `>= 10`
 
+## Local-First by Design (No Vercel / No Supabase)
+
+Breefer Beacon is a self-contained local toolchain: the API, scheduler, workflow engine, custom-node store, encrypted credential store, and SQLite database all run on your machine. There is no Vercel, Supabase, or external database dependency, and no cloud account is needed. Optional Docker runs the same local stack. Point the `openai_compatible` provider at Ollama, LM Studio, vLLM, or any local LLM server if you want to stay fully offline.
+
 ## Option 1: Local Cross-Platform Install (Recommended for Dev)
 
 Works identically in **Windows PowerShell**, **macOS Terminal**, and **Linux shells**:
