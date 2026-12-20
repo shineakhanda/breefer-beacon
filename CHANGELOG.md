@@ -2,6 +2,38 @@
 
 All notable changes to Breefer Beacon will be documented in this file.
 
+## [0.7.0] - 2026-12-19
+
+### Changed
+
+- **Rebuilt the visual identity as “Harbor Watch”**: replaced the neutral charcoal + neon amber/rainbow palette with deep tidepool-ink surfaces, antique lamp-brass accents, a mist-paper light theme, muted sea-glass/crimson/rust/harbor-blue status colors, and ten low-chroma field-atlas category pigments.
+- **Muted accent presets**: Beacon brass (default), Sea glass, Heather, Clay, Harbor, and Moss now use controlled chroma with matched dark/light ramps; labels updated in English and Arabic. Custom accent colors mix against the new theme bases and choose dark or light button ink from measured WCAG luminance.
+- **Control and overlay color roles**: added `--border-control` (3:1 vs surfaces) for buttons, fields, canvas nodes, modals, color input, and the search trigger; added themed `--overlay-backdrop` replacing hard-coded scrims; made swatch rings theme-aware. Canvas edge lines and control borders are now clearly visible without becoming loud.
+- **Tests and verification**: added `pnpm palette:check` (202 checks across dark/light themes and all six accent presets covering text/status/category contrast, control boundaries, edge contrast, and 15°+ accent/status hue separation), wired into CI and documented in the README and design-system guide.
+
+### Fixed
+
+- Model Policy simulator now seeds its default provider and model in the same load batch as provider data, eliminating a first-render race when Simulate is clicked immediately.
+- Web test setup allows 5 seconds for async queries so lazy-loaded screens remain reliable under parallel CI load.
+
+## [0.6.0] - 2026-12-19
+
+### Added
+
+- **Multi-language runtime architecture**: `locales/languages.json` manifest (source locale, native labels, `dir`) drives the top-bar language selector; English and Arabic stay bundled for instant switching while other Crowdin locale files are emitted to `/locales/<locale>.json` by a Vite locale-assets plugin and fetched on demand (dev server serves the same path), with missing keys falling back to English. RTL is applied per manifest entry, and the browser language is auto-detected on first visit.
+- **Crowdin sync fixed and hardened**: workflow now declares `contents: write` + `pull-requests: write`, checks out full history, uses the correct `pull_request_base_branch_name: main`, downloads only approved translations, skips untranslated strings, serializes runs with a concurrency group, and warns instead of failing when secrets are absent. `crowdin.yml` maps to `/locales/%locale%.json` (avoids regional code collisions) with `update_option: update_as_unapproved`.
+- **Localization CI gate**: `pnpm i18n:check` validates the manifest, file presence, JSON shape, unknown keys, and ICU placeholder parity; CI runs it after lint.
+- **Overview command center redesign**: four primary KPI cards, compact workspace signals, clickable recent-execution rows, system health with a live memory usage meter and status badge, a workspace-readiness checklist with progress bar and per-item navigation, and provider model-access bars.
+- **Keyboard-first command palette**: grouped Actions / Go to / Add node results, fuzzy-style filtering across labels/meta/IDs, arrow/Home/End navigation, `Enter` execution, `Esc`, ARIA combobox/listbox wiring, result count, and footer key hints.
+- **UI polish**: sidebar active accent rail and pill count badges, real API version from `/api/health`, field-styled top-bar search trigger, layout-preserving skeleton loading for Overview, Templates, and Node Library, hover-only polish styles, button press-scale gated for reduced motion, theme-switch transition suppression, overscroll containment for overlays, improved light/dark muted-text contrast, and 32px touch targets on coarse pointers.
+- **Documentation**: new [Design System & UI Craft Guide](./docs/guides/design-system.md), rewritten [Localization & Crowdin Guide](./locales/README.md) with secrets, permissions, adding languages, ICU rules, and troubleshooting; refreshed UI guide, README, and changelog.
+
+### Changed
+
+- Language handling moved from a hard-coded `en`/`ar` map to the manifest + lazy-loader architecture; `useI18n()` now exposes `languages`, `loadingLocale`, and `sourceLocale` alongside existing helpers.
+- Templates now show a skeleton grid while loading and an explanatory empty state when no templates are returned.
+- Web test suite expanded to cover manifest-driven language options, overview readiness/memory widgets, keyboard command-palette navigation, and stabilized policy simulator wait.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

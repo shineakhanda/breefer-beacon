@@ -3,7 +3,7 @@ import { api } from '../api/client';
 import type { WorkflowDefinition, WorkflowTemplateItem } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
 import { NodeIcon } from './NodeIcon';
-import { PageHeader } from './ui/Primitives';
+import { EmptyState, PageHeader, Skeleton, SkeletonRows } from './ui/Primitives';
 
 interface TemplatesViewProps {
   onCreated: (workflow: WorkflowDefinition) => void;
@@ -138,7 +138,35 @@ export function TemplatesView({ onCreated }: TemplatesViewProps) {
         </div>
 
         {loading ? (
-          <div className="card">{t('common.loading')}</div>
+          <div className="template-grid" role="status" aria-live="polite">
+            <span className="sr-only">{t('common.loading')}</span>
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="template-card template-skeleton">
+                <div className="template-card-top">
+                  <Skeleton width={36} height={36} radius="9px" />
+                  <Skeleton width={58} height={18} radius="999px" />
+                </div>
+                <Skeleton width="68%" height={16} />
+                <div className="skeleton-stack" style={{ marginTop: 4 }}>
+                  <Skeleton width="100%" height={11} />
+                  <Skeleton width="86%" height={11} />
+                </div>
+                <SkeletonRows rows={2} />
+                <div className="template-card-footer">
+                  <Skeleton width={72} height={10} />
+                  <Skeleton width={98} height={24} radius="6px" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : templates.length === 0 ? (
+          <div className="card">
+            <EmptyState
+              icon="templates"
+              title={t('discover.noTemplatesTitle')}
+              description={t('discover.noTemplatesHint')}
+            />
+          </div>
         ) : (
           <div className="template-grid">
             {templates.map((template) => (

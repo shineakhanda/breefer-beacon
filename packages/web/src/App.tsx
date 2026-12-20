@@ -17,7 +17,7 @@ import { VersionsModal } from './components/VersionsModal';
 import { WorkflowCanvas } from './components/WorkflowCanvas';
 import { Icon } from './components/ui/Icon';
 import { IconButton, LoadingState } from './components/ui/Primitives';
-import { useI18n, type SupportedLocale } from './i18n/I18nContext';
+import { useI18n } from './i18n/I18nContext';
 import { findNavItem, NAV_SECTIONS, type ViewId } from './navigation';
 import { applyUiSettings, loadUiSettings, saveUiSettings, type UiSettings } from './ui-settings';
 import { CATEGORY_ORDER, categorySlug, nodeTypeLabel } from './utils/category';
@@ -159,7 +159,7 @@ function SearchIcon() {
 }
 
 export function App() {
-  const { t, locale, setLocale } = useI18n();
+  const { t, locale, languages, loadingLocale, setLocale } = useI18n();
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -181,6 +181,7 @@ export function App() {
   const [paletteQuery, setPaletteQuery] = useState('');
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [apiVersion, setApiVersion] = useState<string | null>(null);
 
   const [nodeCatalog, setNodeCatalog] = useState<NodeCatalogItem[]>([]);
   const [providers, setProviders] = useState<ProviderCatalogItem[]>([]);
@@ -229,8 +230,10 @@ export function App() {
     const checkHealth = () => {
       api
         .getHealth()
-        .then(() => {
-          if (active) setApiOnline(true);
+        .then((res) => {
+          if (!active) return;
+          setApiOnline(true);
+          if (res && typeof res.version === 'string') setApiVersion(res.version);
         })
         .catch(() => {
           if (active) setApiOnline(false);
@@ -242,6 +245,22 @@ export function App() {
       active = false;
       window.clearInterval(timer);
     };
+  }, []);
+
+  const changeTheme = useCallback((next: 'light' | 'dark') => {
+    if (typeof document !== 'undefined') {
+      const root = document.documentElement;
+      root.classList.add('theme-transition-off');
+      const finish = () => root.classList.remove('theme-transition-off');
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(finish);
+        });
+      } else {
+        window.setTimeout(finish, 40);
+      }
+    }
+    setTheme(next);
   }, []);
 
   const loadBootstrap = useCallback(async () => {
@@ -810,7 +829,11 @@ export function App() {
         <div className="sidebar-footer">
           <span className={`status-dot${apiOnline === false ? ' offline' : ''}`} />
           <span>{apiOnline === false ? t('status.offline') : t('status.online')}</span>
-          <span className="sidebar-version">v0.1.0</span>
+          {apiVersion && (
+            <span className="sidebar-version" title={t('overview.version')}>
+              v{apiVersion}
+            </span>
+          )}
         </div>
       </aside>
 
@@ -843,9 +866,10 @@ export function App() {
             className="btn btn-sm topbar-search"
             onClick={() => setPaletteOpen(true)}
             title={`${t('nav.commandPalette')} (Ctrl+K)`}
+            aria-label={`${t('nav.commandPalette')} (Ctrl+K)`}
           >
             <Icon name="search" size={13} />
-            <span>{t('nav.commandPalette')}</span>
+            <span>{t('topbar.searchPlaceholder')}</span>
             <kbd className="kbd">Ctrl K</kbd>
           </button>
           <label htmlFor="lang-select" className="sr-only">
@@ -854,17 +878,24 @@ export function App() {
           <select
             id="lang-select"
             aria-label={t('lang.label')}
+            aria-busy={loadingLocale !== null}
             className="select topbar-lang-select"
             value={locale}
-            onChange={(e) => setLocale(e.target.value as SupportedLocale)}
+            disabled={loadingLocale !== null}
+            title={loadingLocale ? t('topbar.languageLoading') : undefined}
+            onChange={(e) => void setLocale(e.target.value)}
           >
-            <option value="en">{t('lang.en')}</option>
-            <option value="ar">{t('lang.ar')}</option>
+            {languages.map((language) => (
+              <option key={language.code} value={language.code}>
+                {language.label}
+                {language.dir === 'rtl' ? ' · RTL' : ''}
+              </option>
+            ))}
           </select>
           <IconButton
             icon={theme === 'light' ? 'moon' : 'sun'}
             label={theme === 'light' ? t('theme.dark') : t('theme.light')}
-            onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+            onClick={() => changeTheme(theme === 'light' ? 'dark' : 'light')}
           />
           <IconButton
             icon="settings"
@@ -1589,7 +1620,7 @@ export function App() {
             open={appearanceOpen}
             settings={uiSettings}
             theme={theme}
-            onThemeChange={setTheme}
+            onThemeChange={changeTheme}
             onChange={setUiSettings}
             onClose={() => setAppearanceOpen(false)}
           />

@@ -307,6 +307,8 @@ describe('@breefer/web', () => {
     expect(document.documentElement.dir).toBe('ltr');
 
     const langSelect = screen.getByLabelText('Language');
+    expect(within(langSelect).getByRole('option', { name: /English/ })).toBeInTheDocument();
+    expect(within(langSelect).getByRole('option', { name: /العربية/ })).toBeInTheDocument();
     fireEvent.change(langSelect, { target: { value: 'ar' } });
     expect(document.documentElement.dir).toBe('rtl');
     expect(screen.getByText('بريفير بيكون')).toBeInTheDocument();
@@ -381,6 +383,9 @@ describe('@breefer/web', () => {
     expect(await screen.findByRole('heading', { name: 'Workspace overview' })).toBeInTheDocument();
     expect(await screen.findByText('12,345')).toBeInTheDocument();
     expect((await screen.findAllByText('Daily Digest')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { name: 'Workspace readiness' })).toBeInTheDocument();
+    expect(screen.getByText('4 of 4 ready')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Memory' })).toBeInTheDocument();
 
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
     fireEvent.click(within(nav).getByRole('button', { name: /Providers/ }));
@@ -390,8 +395,13 @@ describe('@breefer/web', () => {
 
     fireEvent.click(within(nav).getByRole('button', { name: /Model Policy/i }));
     expect(await screen.findByText('Policy simulator')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.getElementById('sim-model')).toHaveValue('gemini-2.5-flash');
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Simulate decision' }));
-    expect(await screen.findByText('Blocked by test policy')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Blocked by test policy', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(([callInput, init]) => {
         const callUrl =
@@ -483,5 +493,27 @@ describe('@breefer/web', () => {
     expect(screen.getByText((content) => content.includes('"ok": true'))).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Replay from node' }));
     expect(onReplay).toHaveBeenCalledWith('wf-1', 'run-1', 'node-1');
+  });
+
+  it('navigates from the command palette with the keyboard', async () => {
+    installFetchRouter();
+    render(
+      <I18nProvider>
+        <App />
+      </I18nProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Workspace overview' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const dialog = await screen.findByRole('dialog', { name: 'Command Palette' });
+    const input = within(dialog).getByRole('combobox');
+    expect(input).toHaveFocus();
+
+    fireEvent.change(input, { target: { value: 'providers' } });
+    const option = await within(dialog).findByRole('option', { name: /Providers/ });
+    expect(option).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByRole('heading', { name: 'Providers & models' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Command Palette' })).not.toBeInTheDocument();
   });
 });

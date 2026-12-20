@@ -50,6 +50,15 @@ export function PolicyView({ onPolicySaved }: PolicyViewProps) {
       }
       if (providersRes && Array.isArray(providersRes.items)) {
         setProviders(providersRes.items);
+        const firstProvider = providersRes.items[0];
+        if (firstProvider) {
+          setSimProvider((prev) =>
+            prev && providersRes.items.some((provider) => provider.id === prev)
+              ? prev
+              : firstProvider.id,
+          );
+          setSimModel((prev) => prev || firstProvider.models[0]?.id || '');
+        }
       }
       if (workflowsRes && Array.isArray(workflowsRes.items)) {
         setWorkflows(workflowsRes.items.map((wf) => ({ id: wf.id, name: wf.name })));

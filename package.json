@@ -19,6 +19,8 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "node --max-old-space-size=4096 ./node_modules/eslint/bin/eslint.js .",
+    "i18n:check": "node scripts/check-locales.mjs",
+    "palette:check": "node scripts/check-palette-contrast.mjs",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "dev:server": "pnpm --filter @breefer/server dev",
