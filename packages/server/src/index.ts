@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createLogger } from '@breefer/core';
 import { InMemoryJobQueue, MetricsCollector } from '@breefer/engine';
 import { createServerApp } from './app.js';
@@ -22,6 +23,13 @@ async function main() {
   const dbPath = resolve(process.env['BREEFER_SQLITE_PATH'] ?? './data/breefer.db');
   const policyPath = resolve(process.env['BREEFER_POLICY_FILE'] ?? './config/model-policy.yaml');
   const maxNodesPerWorkflow = Number(process.env['BREEFER_MAX_NODES_PER_WORKFLOW'] ?? 200);
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+  const webDistDir = resolve(
+    process.env['BREEFER_WEB_DIST'] ?? resolve(repoRoot, 'packages/web/dist'),
+  );
+  const mcpEntryPath = resolve(repoRoot, 'packages/mcp/dist/index.js');
+  const schedulerEnabled = process.env['BREEFER_SCHEDULER_ENABLED'] !== 'false';
+  const startedAt = new Date().toISOString();
 
   const logger = createLogger({ service: 'breefer-server' });
   const storage = new SqliteStorage(dbPath);
@@ -59,6 +67,14 @@ async function main() {
     metrics,
     logger,
     maxNodesPerWorkflow,
+    systemInfo: {
+      dbPath,
+      policyPath,
+      webDistDir,
+      mcpEntryPath,
+      startedAt,
+      schedulerEnabled,
+    },
     ...registries,
   });
 
@@ -127,7 +143,7 @@ async function main() {
     nodeRegistry: registries.nodeRegistry,
     logger,
   });
-  if (process.env['BREEFER_SCHEDULER_ENABLED'] !== 'false') {
+  if (schedulerEnabled) {
     scheduler.start();
   }
 

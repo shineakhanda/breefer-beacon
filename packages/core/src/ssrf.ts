@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
-import { BeaconError } from '@breefer/core';
+import { BeaconError } from './errors.js';
 
 function isPrivateIp(ip: string): boolean {
   const normalized = ip.toLowerCase();
@@ -63,7 +63,7 @@ export async function assertSafeOutboundUrl(
     throw new BeaconError({
       code: 'UNSUPPORTED_URL_PROTOCOL',
       category: 'validation',
-      message: `Protocol "${parsed.protocol}" is not permitted for HTTP Request nodes.`,
+      message: `Protocol "${parsed.protocol}" is not permitted for outbound requests.`,
       fixHint: 'Use https:// or http:// URLs only.',
     });
   }

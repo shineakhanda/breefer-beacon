@@ -1,0 +1,28 @@
+[Unit]
+Description=Breefer Beacon self-hosted workflow automation
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=breefer
+Group=breefer
+WorkingDirectory=/opt/breefer-beacon
+Environment=NODE_ENV=production
+Environment=NODE_OPTIONS=--max-old-space-size=384
+EnvironmentFile=/opt/breefer-beacon/.env
+ExecStart=/usr/bin/node packages/server/dist/index.js
+Restart=on-failure
+RestartSec=3
+# Tuned for 512 MB - 1 GB VPS instances
+MemoryHigh=768M
+MemoryMax=1G
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/breefer-beacon/data /opt/breefer-beacon/config
+
+[Install]
+WantedBy=multi-user.target

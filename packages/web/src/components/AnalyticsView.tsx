@@ -1,124 +1,217 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { AnalyticsCostsResponse } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
+import { formatDuration } from '../utils/format';
+import { Icon } from './ui/Icon';
+import { EmptyState, LoadingState, PageHeader, StatCard } from './ui/Primitives';
 
 export function AnalyticsView() {
   const { t, formatNumber, formatCurrency } = useI18n();
   const [data, setData] = useState<AnalyticsCostsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api
-      .getAnalyticsCosts()
-      .then(setData)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load analytics'));
-  }, []);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.getAnalyticsCosts();
+      if (res && Array.isArray(res.byWorkflow) && Array.isArray(res.byModel)) {
+        setData(res);
+      } else {
+        setData({
+          totalRunsSampled: 0,
+          totalTokens: 0,
+          totalCostUsd: 0,
+          byWorkflow: [],
+          byModel: [],
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('analytics.loadError'));
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
 
-  if (error) {
-    return (
-      <div className="page-container">
-        <div className="error-inline">{error}</div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const byWorkflow = [...(data?.byWorkflow ?? [])].sort((a, b) => b.costUsd - a.costUsd);
+  const byModel = [...(data?.byModel ?? [])].sort((a, b) => b.costUsd - a.costUsd);
+  const maxWorkflowTokens = Math.max(1, ...byWorkflow.map((row) => row.tokens));
+  const maxModelTokens = Math.max(1, ...byModel.map((row) => row.tokens));
+  const avgCostPerRun =
+    data && data.totalRunsSampled > 0 ? data.totalCostUsd / data.totalRunsSampled : 0;
+  const avgTokensPerRun =
+    data && data.totalRunsSampled > 0 ? data.totalTokens / data.totalRunsSampled : 0;
 
   return (
     <div className="page-container">
-      <h2 style={{ margin: 0, fontSize: 'var(--text-lg)' }}>{t('analytics.title')}</h2>
-
-      {!data ? (
-        <div>{t('common.loading')}</div>
-      ) : (
-        <>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, minmax(180px, 1fr))',
-              gap: 12,
-            }}
+      <PageHeader
+        eyebrow={t('analytics.eyebrow')}
+        title={t('analytics.title')}
+        description={t('analytics.description')}
+        actions={
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void load()}
+            disabled={loading}
           >
-            <div className="card">
-              <div className="field-label">{t('analytics.totalRuns')}</div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 600, marginTop: 4 }}>
-                {formatNumber(data.totalRunsSampled)}
-              </div>
-            </div>
-            <div className="card">
-              <div className="field-label">{t('analytics.totalTokens')}</div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 600, marginTop: 4 }}>
-                {formatNumber(data.totalTokens)}
-              </div>
-            </div>
-            <div className="card">
-              <div className="field-label">{t('analytics.totalCost')}</div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 600, marginTop: 4 }}>
-                {formatCurrency(data.totalCostUsd)}
-              </div>
-            </div>
+            <Icon name="refresh" size={13} />
+            {t('common.refresh')}
+          </button>
+        }
+      />
+
+      {error && <div className="error-inline">{error}</div>}
+
+      {loading && !data ? (
+        <div className="card">
+          <LoadingState label={t('common.loading')} />
+        </div>
+      ) : !data ? null : (
+        <>
+          <div className="stat-grid">
+            <StatCard
+              label={t('analytics.totalRuns')}
+              value={formatNumber(data.totalRunsSampled)}
+              hint={t('analytics.sampleHint', { count: data.totalRunsSampled })}
+              icon="history"
+            />
+            <StatCard
+              label={t('analytics.totalTokens')}
+              value={formatNumber(data.totalTokens)}
+              hint={t('analytics.avgTokens', { value: formatNumber(Math.round(avgTokensPerRun)) })}
+              icon="activity"
+            />
+            <StatCard
+              label={t('analytics.totalCost')}
+              value={formatCurrency(data.totalCostUsd)}
+              hint={t('analytics.avgCost', { value: formatCurrency(avgCostPerRun) })}
+              icon="zap"
+            />
+            <StatCard
+              label={t('analytics.workflowsTracked')}
+              value={data.byWorkflow.length}
+              icon="workflow"
+            />
+            <StatCard
+              label={t('analytics.modelsTracked')}
+              value={data.byModel.length}
+              icon="providers"
+            />
           </div>
 
           {data.byWorkflow.length === 0 && data.byModel.length === 0 ? (
-            <div className="card" style={{ color: 'var(--text-muted)' }}>
-              {t('analytics.empty')}
+            <div className="card">
+              <EmptyState
+                icon="analytics"
+                title={t('analytics.noDataTitle')}
+                description={t('analytics.empty')}
+              />
             </div>
           ) : (
             <>
-              <div className="card">
-                <h3 style={{ marginTop: 0, fontSize: 'var(--text-base)' }}>
-                  {t('analytics.byWorkflow')}
-                </h3>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>{t('runs.colWorkflow')}</th>
-                      <th>{t('analytics.totalRuns')}</th>
-                      <th>{t('runs.colTokens')}</th>
-                      <th>{t('runs.colCost')}</th>
-                      <th>{t('runs.colDuration')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.byWorkflow.map((w) => (
-                      <tr key={w.workflowId}>
-                        <td>{w.workflowName}</td>
-                        <td>{formatNumber(w.runs)}</td>
-                        <td>{formatNumber(w.tokens)}</td>
-                        <td>{formatCurrency(w.costUsd)}</td>
-                        <td>{t('common.ms', { value: w.avgDurationMs })}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <h2 className="card-title">{t('analytics.byWorkflow')}</h2>
+                    <p className="card-subtitle">{t('analytics.byWorkflowHint')}</p>
+                  </div>
+                </div>
+                <div className="stack" style={{ gap: 10 }}>
+                  {byWorkflow.map((row) => (
+                    <div key={row.workflowId} className="bar-row">
+                      <div className="bar-row-head">
+                        <span className="bar-row-label">{row.workflowName}</span>
+                        <span className="bar-row-value">
+                          {formatNumber(row.runs)} runs · {formatNumber(row.tokens)} tok ·{' '}
+                          {formatCurrency(row.costUsd)} · {formatDuration(row.avgDurationMs)} avg
+                        </span>
+                      </div>
+                      <div className="bar-track">
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${Math.max(3, Math.round((row.tokens / maxWorkflowTokens) * 100))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
 
-              <div className="card">
-                <h3 style={{ marginTop: 0, fontSize: 'var(--text-base)' }}>
-                  {t('analytics.byModel')}
-                </h3>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>{t('policy.provider')}</th>
-                      <th>{t('policy.model')}</th>
-                      <th>{t('runs.colTokens')}</th>
-                      <th>{t('runs.colCost')}</th>
-                      <th>{t('runs.colDuration')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.byModel.map((m) => (
-                      <tr key={`${m.provider}/${m.model}`}>
-                        <td className="mono">{m.provider}</td>
-                        <td className="mono">{m.model}</td>
-                        <td>{formatNumber(m.tokens)}</td>
-                        <td>{formatCurrency(m.costUsd)}</td>
-                        <td>{t('common.ms', { value: m.avgLatencyMs })}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <h2 className="card-title">{t('analytics.byModel')}</h2>
+                    <p className="card-subtitle">{t('analytics.byModelHint')}</p>
+                  </div>
+                </div>
+                {byModel.length === 0 ? (
+                  <EmptyState
+                    title={t('analytics.noModelsTitle')}
+                    description={t('analytics.empty')}
+                  />
+                ) : (
+                  <>
+                    <div className="stack" style={{ gap: 10 }}>
+                      {byModel.map((row) => (
+                        <div key={`${row.provider}/${row.model}`} className="bar-row">
+                          <div className="bar-row-head">
+                            <span className="bar-row-label mono">
+                              {row.provider}/{row.model}
+                            </span>
+                            <span className="bar-row-value">
+                              {formatNumber(row.calls)} calls · {formatNumber(row.tokens)} tok ·{' '}
+                              {formatCurrency(row.costUsd)} · {formatDuration(row.avgLatencyMs)}
+                            </span>
+                          </div>
+                          <div className="bar-track">
+                            <div
+                              className="bar-fill info"
+                              style={{
+                                width: `${Math.max(3, Math.round((row.tokens / maxModelTokens) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="table-wrap" style={{ marginTop: 14 }}>
+                      <table className="table">
+                        <thead>
+                          <tr>
+                            <th>{t('policy.provider')}</th>
+                            <th>{t('policy.model')}</th>
+                            <th>{t('analytics.calls')}</th>
+                            <th>{t('runs.colTokens')}</th>
+                            <th>{t('runs.colCost')}</th>
+                            <th>{t('runs.colDuration')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {byModel.map((row) => (
+                            <tr key={`table-${row.provider}/${row.model}`}>
+                              <td className="mono">{row.provider}</td>
+                              <td className="mono">{row.model}</td>
+                              <td>{formatNumber(row.calls)}</td>
+                              <td>{formatNumber(row.tokens)}</td>
+                              <td>{formatCurrency(row.costUsd)}</td>
+                              <td>{formatDuration(row.avgLatencyMs)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </section>
             </>
           )}
         </>

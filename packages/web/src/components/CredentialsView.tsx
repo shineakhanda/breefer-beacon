@@ -1,197 +1,281 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import type { CredentialRecord, CredentialTypeItem } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
+import { Icon } from './ui/Icon';
+import { EmptyState, LoadingState, PageHeader } from './ui/Primitives';
 
 interface CredentialsViewProps {
   onChanged: () => void;
+  initialType?: string | null;
 }
 
-export function CredentialsView({ onChanged }: CredentialsViewProps) {
+export function CredentialsView({ onChanged, initialType }: CredentialsViewProps) {
   const { t, formatDate } = useI18n();
   const [types, setTypes] = useState<CredentialTypeItem[]>([]);
   const [items, setItems] = useState<CredentialRecord[]>([]);
   const [name, setName] = useState('');
-  const [selectedType, setSelectedType] = useState('gemini_api_key');
+  const [selectedType, setSelectedType] = useState(initialType ?? 'gemini_api_key');
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const reload = async () => {
-    const [tRes, cRes] = await Promise.all([api.getCredentialTypes(), api.listCredentials()]);
-    setTypes(tRes.items);
-    setItems(cRes.items);
-    if (tRes.items[0] && !tRes.items.some((x) => x.type === selectedType)) {
-      setSelectedType(tRes.items[0].type);
+  const reload = useCallback(async () => {
+    setError(null);
+    try {
+      const [typesRes, credsRes] = await Promise.all([
+        api.getCredentialTypes(),
+        api.listCredentials(100, 0),
+      ]);
+      setTypes(typesRes.items);
+      setItems(credsRes.items);
+      if (typesRes.items[0] && !typesRes.items.some((item) => item.type === selectedType)) {
+        setSelectedType(typesRes.items[0].type);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('credentials.loadError'));
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [selectedType, t]);
 
   useEffect(() => {
-    void reload().catch((err) =>
-      setError(err instanceof Error ? err.message : 'Failed to load credentials'),
-    );
-  }, []);
+    void reload();
+  }, [reload]);
 
-  const currentTypeDef = types.find((x) => x.type === selectedType);
+  useEffect(() => {
+    if (initialType && types.some((type) => type.type === initialType)) {
+      setSelectedType(initialType);
+      setFieldValues({});
+    }
+  }, [initialType, types]);
+
+  const currentTypeDef = types.find((item) => item.type === selectedType);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setStatusMsg(null);
+    setSaving(true);
     try {
-      await api.createCredential({ name, type: selectedType, data: fieldValues });
+      const created = await api.createCredential({ name, type: selectedType, data: fieldValues });
+      setStatusMsg(t('credentials.created', { name: created.name }));
       setName('');
       setFieldValues({});
       await reload();
       onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save credential');
+      setError(err instanceof Error ? err.message : t('credentials.saveFailed'));
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleTest = async (id: string) => {
+    setBusyId(id);
     setStatusMsg(null);
     setError(null);
     try {
       const res = await api.testCredential(id);
-      if (res.ok) {
-        setStatusMsg(res.message);
-      } else {
-        setError(res.message);
-      }
+      if (res.ok) setStatusMsg(res.message);
+      else setError(res.message);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Connection test failed');
+      setError(err instanceof Error ? err.message : t('credentials.testFailed'));
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleDelete = async (id: string) => {
-    await api.deleteCredential(id);
-    await reload();
-    onChanged();
+    setBusyId(id);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await api.deleteCredential(id);
+      await reload();
+      onChanged();
+      setStatusMsg(t('credentials.deleted'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('credentials.deleteFailed'));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
     <div className="page-container">
-      <h2 style={{ margin: 0, fontSize: 'var(--text-lg)' }}>{t('credentials.title')}</h2>
-      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
-        {t('credentials.writeOnlyNote')}
-      </div>
+      <PageHeader
+        eyebrow={t('credentials.eyebrow')}
+        title={t('credentials.title')}
+        description={t('credentials.writeOnlyNote')}
+        actions={
+          <button type="button" className="btn btn-sm" onClick={() => void reload()}>
+            <Icon name="refresh" size={13} />
+            {t('common.refresh')}
+          </button>
+        }
+      />
 
       {error && <div className="error-inline">{error}</div>}
-      {statusMsg && (
-        <div className="badge badge-completed" style={{ padding: '8px 10px' }}>
-          {statusMsg}
-        </div>
-      )}
+      {statusMsg && <div className="success-inline">{statusMsg}</div>}
 
-      <form
-        className="card"
-        onSubmit={(e) => void handleSubmit(e)}
-        style={{ display: 'grid', gap: 10, maxWidth: 520 }}
-      >
-        <div className="field-group">
-          <label className="field-label" htmlFor="cred-name">
-            {t('credentials.nameLabel')}
-          </label>
-          <input
-            id="cred-name"
-            className="input"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
+      <div className="overview-grid" style={{ alignItems: 'start' }}>
+        <form
+          className="card"
+          onSubmit={(e) => void handleSubmit(e)}
+          style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 480 }}
+        >
+          <div className="card-header" style={{ marginBottom: 0 }}>
+            <div>
+              <h2 className="card-title">{t('credentials.add')}</h2>
+              <p className="card-subtitle">{t('credentials.formHint')}</p>
+            </div>
+          </div>
 
-        <div className="field-group">
-          <label className="field-label" htmlFor="cred-type">
-            {t('credentials.typeLabel')}
-          </label>
-          <select
-            id="cred-type"
-            className="select"
-            value={selectedType}
-            onChange={(e) => {
-              setSelectedType(e.target.value);
-              setFieldValues({});
-            }}
-          >
-            {types.map((ct) => (
-              <option key={ct.type} value={ct.type}>
-                {ct.displayName}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {currentTypeDef?.fields.map((field) => (
-          <div key={field.name} className="field-group">
-            <label className="field-label" htmlFor={`cred-field-${field.name}`}>
-              {field.label}
+          <div className="field-group">
+            <label className="field-label" htmlFor="cred-name">
+              {t('credentials.nameLabel')}
             </label>
             <input
-              id={`cred-field-${field.name}`}
+              id="cred-name"
               className="input"
-              type={field.type === 'secret' ? 'password' : 'text'}
-              required={field.required}
-              placeholder={field.placeholder}
-              value={fieldValues[field.name] ?? ''}
-              onChange={(e) =>
-                setFieldValues((prev) => ({ ...prev, [field.name]: e.target.value }))
-              }
+              required
+              placeholder={t('credentials.namePlaceholder')}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
             />
-            {field.helpText && <span className="field-help">{field.helpText}</span>}
           </div>
-        ))}
 
-        <div>
-          <button type="submit" className="btn btn-primary">
-            {t('credentials.save')}
-          </button>
-        </div>
-      </form>
-
-      <div className="card">
-        {items.length === 0 ? (
-          <div style={{ color: 'var(--text-muted)' }}>{t('credentials.empty')}</div>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t('credentials.nameLabel')}</th>
-                <th>{t('credentials.typeLabel')}</th>
-                <th>{t('credentials.colPreview')}</th>
-                <th>{t('runs.colStarted')}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.name}</td>
-                  <td className="mono">{item.type}</td>
-                  <td className="mono">{JSON.stringify(item.maskedPreview)}</td>
-                  <td>{formatDate(item.updatedAt)}</td>
-                  <td style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => void handleTest(item.id)}
-                    >
-                      {t('credentials.test')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger"
-                      onClick={() => void handleDelete(item.id)}
-                    >
-                      {t('credentials.delete')}
-                    </button>
-                  </td>
-                </tr>
+          <div className="field-group">
+            <label className="field-label" htmlFor="cred-type">
+              {t('credentials.typeLabel')}
+            </label>
+            <select
+              id="cred-type"
+              className="select"
+              value={selectedType}
+              onChange={(e) => {
+                setSelectedType(e.target.value);
+                setFieldValues({});
+              }}
+            >
+              {types.map((credentialType) => (
+                <option key={credentialType.type} value={credentialType.type}>
+                  {credentialType.displayName}
+                </option>
               ))}
-            </tbody>
-          </table>
-        )}
+            </select>
+            {currentTypeDef?.description && (
+              <span className="field-help">{currentTypeDef.description}</span>
+            )}
+          </div>
+
+          {currentTypeDef?.fields.map((field) => (
+            <div key={field.name} className="field-group">
+              <label className="field-label" htmlFor={`cred-field-${field.name}`}>
+                {field.label}
+                {field.required ? ' *' : ''}
+              </label>
+              <input
+                id={`cred-field-${field.name}`}
+                className="input"
+                type={field.type === 'secret' ? 'password' : 'text'}
+                required={field.required}
+                placeholder={field.placeholder}
+                autoComplete="off"
+                value={fieldValues[field.name] ?? ''}
+                onChange={(e) =>
+                  setFieldValues((prev) => ({ ...prev, [field.name]: e.target.value }))
+                }
+              />
+              {field.helpText && <span className="field-help">{field.helpText}</span>}
+            </div>
+          ))}
+
+          <div className="quick-actions">
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              <Icon name="save" size={13} />
+              {saving ? t('workflow.saving') : t('credentials.save')}
+            </button>
+          </div>
+          <p className="field-help">{t('credentials.writeOnlyNote')}</p>
+        </form>
+
+        <section className="card" style={{ minWidth: 0 }}>
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">{t('credentials.storedTitle')}</h2>
+              <p className="card-subtitle">
+                {t('credentials.storedCount', { count: items.length })}
+              </p>
+            </div>
+          </div>
+
+          {loading && items.length === 0 ? (
+            <LoadingState label={t('common.loading')} />
+          ) : items.length === 0 ? (
+            <EmptyState
+              icon="credentials"
+              title={t('credentials.emptyTitle')}
+              description={t('credentials.empty')}
+            />
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t('credentials.nameLabel')}</th>
+                    <th>{t('credentials.typeLabel')}</th>
+                    <th>{t('credentials.colPreview')}</th>
+                    <th>{t('runs.colStarted')}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <tr key={item.id}>
+                      <td style={{ fontWeight: 500 }}>{item.name}</td>
+                      <td className="mono">{item.type}</td>
+                      <td>
+                        <div className="tag-row">
+                          {Object.entries(item.maskedPreview).map(([key, value]) => (
+                            <span key={key} className="chip mono" title={`${key}: ${value}`}>
+                              {key}={value}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td>{formatDate(item.updatedAt)}</td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={busyId === item.id}
+                            onClick={() => void handleTest(item.id)}
+                          >
+                            {t('credentials.test')}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            disabled={busyId === item.id}
+                            onClick={() => void handleDelete(item.id)}
+                          >
+                            {t('credentials.delete')}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

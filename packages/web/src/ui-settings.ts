@@ -32,8 +32,8 @@ export const ACCENT_PRESETS: Record<AccentPreset, AccentPresetDefinition> = {
   beacon: {
     labelKey: 'accent.beacon',
     swatch: '#f59e0b',
-    light: { accent: '#c2570a', hover: '#9a3f06', subtle: '#fdecd2', contrast: '#fffaf2' },
-    dark: { accent: '#fbbf24', hover: '#fcd34d', subtle: '#3a2808', contrast: '#1c1404' },
+    light: { accent: '#d97706', hover: '#b45309', subtle: '#fef3c7', contrast: '#ffffff' },
+    dark: { accent: '#f59e0b', hover: '#fbbf24', subtle: '#3a2a0b', contrast: '#1a1303' },
   },
   teal: {
     labelKey: 'accent.teal',
@@ -72,7 +72,7 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   customAccent: null,
   canvas: 'dots',
   nodeShape: 'soft',
-  density: 'cozy',
+  density: 'compact',
   fontScale: 'md',
   motion: true,
 };

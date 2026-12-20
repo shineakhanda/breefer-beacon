@@ -1,14 +1,32 @@
+import {
+  aggregateItemsNode,
+  editFieldsNode,
+  filterItemsNode,
+  sortItemsNode,
+  splitOutNode,
+} from '@breefer/node-array-tools';
 import { codeEvalNode } from '@breefer/node-code-eval';
 import { conditionIfNode } from '@breefer/node-condition-if';
 import { delayWaitNode } from '@breefer/node-delay-wait';
+import { fileReadNode, fileWriteNode } from '@breefer/node-file-tools';
 import { createHttpRequestNode } from '@breefer/node-http-request';
 import { jsonTransformNode } from '@breefer/node-json-transform';
 import { llmChatNode } from '@breefer/node-llm-chat';
 import { loopForEachNode } from '@breefer/node-loop-foreach';
 import { manualTriggerNode } from '@breefer/node-manual-trigger';
 import { mergeCombineNode } from '@breefer/node-merge-combine';
+import {
+  discordWebhookNode,
+  discordWebhookCredentialType,
+  ntfyPublishNode,
+  slackMessageNode,
+  slackWebhookCredentialType,
+  telegramBotCredentialType,
+  telegramSendNode,
+} from '@breefer/node-notifications';
 import { scheduleTriggerNode } from '@breefer/node-schedule-trigger';
 import { switchRouterNode } from '@breefer/node-switch-router';
+import { csvNode, dateTimeNode, hashNode, regexExtractNode } from '@breefer/node-text-tools';
 import { webhookTriggerNode } from '@breefer/node-webhook-trigger';
 import { claudeCredentialType, createClaudeProvider } from '@breefer/provider-claude';
 import { createDeepSeekProvider, deepseekCredentialType } from '@breefer/provider-deepseek';
@@ -51,6 +69,21 @@ export function createDefaultRegistries(overrides?: {
   nodeRegistry.register(jsonTransformNode);
   nodeRegistry.register(delayWaitNode);
   nodeRegistry.register(codeEvalNode);
+  nodeRegistry.register(editFieldsNode);
+  nodeRegistry.register(filterItemsNode);
+  nodeRegistry.register(sortItemsNode);
+  nodeRegistry.register(aggregateItemsNode);
+  nodeRegistry.register(splitOutNode);
+  nodeRegistry.register(dateTimeNode);
+  nodeRegistry.register(hashNode);
+  nodeRegistry.register(regexExtractNode);
+  nodeRegistry.register(csvNode);
+  nodeRegistry.register(slackMessageNode);
+  nodeRegistry.register(discordWebhookNode);
+  nodeRegistry.register(telegramSendNode);
+  nodeRegistry.register(ntfyPublishNode);
+  nodeRegistry.register(fileReadNode);
+  nodeRegistry.register(fileWriteNode);
 
   const providerRegistry = new ProviderRegistry();
   providerRegistry.register(overrides?.geminiProvider ?? createGeminiProvider());
@@ -66,6 +99,9 @@ export function createDefaultRegistries(overrides?: {
   credentialRegistry.register(openrouterCredentialType);
   credentialRegistry.register(openaiCompatibleCredentialType);
   credentialRegistry.register(httpBearerCredentialType);
+  credentialRegistry.register(slackWebhookCredentialType);
+  credentialRegistry.register(discordWebhookCredentialType);
+  credentialRegistry.register(telegramBotCredentialType);
 
   return { nodeRegistry, providerRegistry, credentialRegistry };
 }
