@@ -1,16 +1,19 @@
 import {
   aggregateItemsNode,
+  dedupeItemsNode,
   editFieldsNode,
   filterItemsNode,
+  joinItemsNode,
   sortItemsNode,
   splitOutNode,
 } from '@breefer/node-array-tools';
 import { codeEvalNode } from '@breefer/node-code-eval';
 import { conditionIfNode } from '@breefer/node-condition-if';
+import { dataStoreNode } from '@breefer/node-data-store';
 import { delayWaitNode } from '@breefer/node-delay-wait';
 import { fileReadNode, fileWriteNode } from '@breefer/node-file-tools';
 import { createHttpRequestNode } from '@breefer/node-http-request';
-import { jsonTransformNode } from '@breefer/node-json-transform';
+import { jsonTransformNode, parseJsonNode } from '@breefer/node-json-transform';
 import { llmChatNode } from '@breefer/node-llm-chat';
 import { loopForEachNode } from '@breefer/node-loop-foreach';
 import { manualTriggerNode } from '@breefer/node-manual-trigger';
@@ -26,7 +29,14 @@ import {
 } from '@breefer/node-notifications';
 import { scheduleTriggerNode } from '@breefer/node-schedule-trigger';
 import { switchRouterNode } from '@breefer/node-switch-router';
-import { csvNode, dateTimeNode, hashNode, regexExtractNode } from '@breefer/node-text-tools';
+import {
+  composeTextNode,
+  csvNode,
+  dateTimeNode,
+  hashNode,
+  regexExtractNode,
+  urlToolsNode,
+} from '@breefer/node-text-tools';
 import { webhookTriggerNode } from '@breefer/node-webhook-trigger';
 import { claudeCredentialType, createClaudeProvider } from '@breefer/provider-claude';
 import { createDeepSeekProvider, deepseekCredentialType } from '@breefer/provider-deepseek';
@@ -67,23 +77,29 @@ export function createDefaultRegistries(overrides?: {
   nodeRegistry.register(loopForEachNode);
   nodeRegistry.register(mergeCombineNode);
   nodeRegistry.register(jsonTransformNode);
+  nodeRegistry.register(parseJsonNode);
   nodeRegistry.register(delayWaitNode);
   nodeRegistry.register(codeEvalNode);
   nodeRegistry.register(editFieldsNode);
   nodeRegistry.register(filterItemsNode);
+  nodeRegistry.register(dedupeItemsNode);
   nodeRegistry.register(sortItemsNode);
   nodeRegistry.register(aggregateItemsNode);
+  nodeRegistry.register(joinItemsNode);
   nodeRegistry.register(splitOutNode);
   nodeRegistry.register(dateTimeNode);
   nodeRegistry.register(hashNode);
   nodeRegistry.register(regexExtractNode);
   nodeRegistry.register(csvNode);
+  nodeRegistry.register(composeTextNode);
+  nodeRegistry.register(urlToolsNode);
   nodeRegistry.register(slackMessageNode);
   nodeRegistry.register(discordWebhookNode);
   nodeRegistry.register(telegramSendNode);
   nodeRegistry.register(ntfyPublishNode);
   nodeRegistry.register(fileReadNode);
   nodeRegistry.register(fileWriteNode);
+  nodeRegistry.register(dataStoreNode);
 
   const providerRegistry = new ProviderRegistry();
   providerRegistry.register(overrides?.geminiProvider ?? createGeminiProvider());

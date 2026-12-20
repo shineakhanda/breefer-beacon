@@ -24,6 +24,7 @@
     "@breefer/node-text-tools": "workspace:*",
     "@breefer/node-notifications": "workspace:*",
     "@breefer/node-file-tools": "workspace:*",
+    "@breefer/node-data-store": "workspace:*",
     "@breefer/node-condition-if": "workspace:*",
     "@breefer/node-switch-router": "workspace:*",
     "@breefer/node-loop-foreach": "workspace:*",

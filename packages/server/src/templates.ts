@@ -452,6 +452,357 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
       edge('cleanup-e4', 'cleanup-sort', 'main', 'cleanup-output'),
     ],
   },
+  {
+    id: 'morning-briefing',
+    name: 'Morning Briefing',
+    description:
+      'Turns a sample list of headlines into a formatted morning briefing and publishes it to ntfy. Swap the Manual Trigger for a Schedule Trigger for hands-off daily delivery.',
+    category: 'Daily',
+    icon: 'calendar',
+    tags: ['Daily', 'Digest', 'ntfy'],
+    nodes: [
+      node('brief-trigger', 'breefer.manualTrigger', 'Sample Headlines', 80, 140, {
+        defaultPayload: {
+          greeting: 'Good morning',
+          items: [
+            {
+              title: 'Harbor release notes published',
+              source: 'Product',
+              summary: 'New templates and data nodes are ready to try.',
+            },
+            {
+              title: 'Weekly metrics are in',
+              source: 'Analytics',
+              summary: 'Runs completed on time with no failed schedules.',
+            },
+            {
+              title: 'On-call handoff at 09:00',
+              source: 'Operations',
+              summary: 'Review the open incident checklist before the handoff.',
+            },
+          ],
+        },
+      }),
+      node('brief-join', 'breefer.joinItems', 'Format Headlines', 340, 140, {
+        itemsField: 'items',
+        itemTemplate: '• {{item.title}} ({{item.source}}) — {{item.summary}}',
+        separator: '\\n',
+        outputField: 'bullets',
+        skipEmpty: true,
+      }),
+      node('brief-compose', 'breefer.composeText', 'Assemble Briefing', 620, 140, {
+        template: '{{input.greeting}} — top updates:\n\n{{input.bullets}}\n\nHave a focused day.',
+        outputField: 'briefing',
+        trim: true,
+      }),
+      node('brief-publish', 'breefer.ntfyPublish', 'Publish Briefing', 900, 140, {
+        serverUrl: 'https://ntfy.sh',
+        topic: 'breefer-briefing',
+        message: '{{input.briefing}}',
+        title: 'Morning Briefing',
+        priority: '3',
+        tags: 'sunrise,newspaper',
+        click: '',
+      }),
+    ],
+    edges: [
+      edge('brief-e1', 'brief-trigger', 'main', 'brief-join'),
+      edge('brief-e2', 'brief-join', 'main', 'brief-compose'),
+      edge('brief-e3', 'brief-compose', 'main', 'brief-publish'),
+    ],
+  },
+  {
+    id: 'lead-intake-cleanup',
+    name: 'Lead Intake Cleanup',
+    description:
+      'Deduplicates incoming leads by email, filters to high-intent prospects, ranks them by score, and writes a handoff note.',
+    category: 'Daily',
+    icon: 'users',
+    tags: ['Daily', 'Leads', 'Dedupe'],
+    nodes: [
+      node('lead-trigger', 'breefer.manualTrigger', 'Sample Incoming Leads', 80, 140, {
+        defaultPayload: {
+          leads: [
+            {
+              name: 'Ada Lovelace',
+              email: 'ADA@example.com',
+              score: 92,
+              source: 'website',
+            },
+            {
+              name: 'Ada Lovelace',
+              email: 'ada@example.com',
+              score: 97,
+              source: 'demo request',
+            },
+            {
+              name: 'Grace Hopper',
+              email: 'grace@example.com',
+              score: 65,
+              source: 'newsletter',
+            },
+            {
+              name: 'Linus Torvalds',
+              email: 'linus@example.com',
+              score: 88,
+              source: 'referral',
+            },
+          ],
+        },
+      }),
+      node('lead-dedupe', 'breefer.dedupeItems', 'Dedupe By Email', 340, 140, {
+        itemsField: 'leads',
+        keyFields: 'email',
+        caseSensitive: false,
+        keep: 'last',
+      }),
+      node('lead-filter', 'breefer.filterItems', 'Keep Hot Leads', 600, 140, {
+        itemsField: 'leads',
+        conditions: [{ field: 'score', operator: 'gte', value: 80 }],
+        matchMode: 'all',
+      }),
+      node('lead-sort', 'breefer.sortItems', 'Rank By Score', 860, 140, {
+        itemsField: 'leads',
+        field: 'score',
+        direction: 'desc',
+        valueType: 'number',
+        limit: 0,
+      }),
+      node('lead-join', 'breefer.joinItems', 'Format Lead List', 1120, 140, {
+        itemsField: 'leads',
+        itemTemplate: '- {{item.name}} <{{item.email}}> ({{item.score}} pts, {{item.source}})',
+        separator: '\\n',
+        outputField: 'leadList',
+        skipEmpty: true,
+      }),
+      node('lead-compose', 'breefer.composeText', 'Write Handoff Note', 1380, 140, {
+        template: 'Hot leads ready for follow-up:\n\n{{input.leadList}}',
+        outputField: 'handoff',
+        trim: true,
+      }),
+    ],
+    edges: [
+      edge('lead-e1', 'lead-trigger', 'main', 'lead-dedupe'),
+      edge('lead-e2', 'lead-dedupe', 'main', 'lead-filter'),
+      edge('lead-e3', 'lead-filter', 'main', 'lead-sort'),
+      edge('lead-e4', 'lead-sort', 'main', 'lead-join'),
+      edge('lead-e5', 'lead-join', 'main', 'lead-compose'),
+    ],
+  },
+  {
+    id: 'json-webhook-cleanup',
+    name: 'JSON Webhook Cleanup',
+    description:
+      'Parses a JSON payload string, extracts events, removes duplicates, keeps errors, and composes a concise alert message.',
+    category: 'Automation',
+    icon: 'braces',
+    tags: ['JSON', 'Webhook', 'Dedupe'],
+    nodes: [
+      node('json-trigger', 'breefer.manualTrigger', 'Sample Webhook Payload', 80, 140, {
+        defaultPayload: {
+          payloadJson:
+            '```json\n{"events":[{"id":"evt-1","service":"api","level":"error","message":"Checkout timed out"},{"id":"evt-2","service":"api","level":"info","message":"Deploy complete"},{"id":"evt-1","service":"api","level":"error","message":"Checkout timed out"},{"id":"evt-3","service":"billing","level":"error","message":"Invoice retry failed"}]}\n```',
+        },
+      }),
+      node('json-parse', 'breefer.parseJson', 'Parse Payload', 340, 140, {
+        inputField: 'payloadJson',
+        outputField: 'payload',
+        stripCodeFences: true,
+        strict: true,
+      }),
+      node('json-split', 'breefer.splitOut', 'Extract Events', 600, 140, {
+        sourceField: 'payload.events',
+        targetField: 'items',
+      }),
+      node('json-dedupe', 'breefer.dedupeItems', 'Dedupe Events', 860, 140, {
+        itemsField: 'items',
+        keyFields: 'id',
+        caseSensitive: true,
+        keep: 'first',
+      }),
+      node('json-filter', 'breefer.filterItems', 'Only Errors', 1120, 140, {
+        itemsField: 'items',
+        conditions: [{ field: 'level', operator: 'equals', value: 'error' }],
+        matchMode: 'all',
+      }),
+      node('json-join', 'breefer.joinItems', 'Format Errors', 1380, 140, {
+        itemsField: 'items',
+        itemTemplate: '• [{{item.service}}] {{item.message}}',
+        separator: '\\n',
+        outputField: 'errorList',
+        skipEmpty: true,
+      }),
+      node('json-compose', 'breefer.composeText', 'Build Alert Message', 1640, 140, {
+        template: '{{input.itemCount}} error event(s) need attention:\n\n{{input.errorList}}',
+        outputField: 'summary',
+        trim: true,
+      }),
+    ],
+    edges: [
+      edge('json-e1', 'json-trigger', 'main', 'json-parse'),
+      edge('json-e2', 'json-parse', 'main', 'json-split'),
+      edge('json-e3', 'json-split', 'main', 'json-dedupe'),
+      edge('json-e4', 'json-dedupe', 'main', 'json-filter'),
+      edge('json-e5', 'json-filter', 'main', 'json-join'),
+      edge('json-e6', 'json-join', 'main', 'json-compose'),
+    ],
+  },
+  {
+    id: 'daily-backup-tracker',
+    name: 'Daily Backup Tracker',
+    description:
+      'Reads the previous run from a sandboxed JSON data store, saves the current backup summary, and composes a status note.',
+    category: 'Daily',
+    icon: 'database',
+    tags: ['Daily', 'State', 'Backups'],
+    nodes: [
+      node('backup-trigger', 'breefer.manualTrigger', 'Sample Backup Result', 80, 140, {
+        defaultPayload: {
+          date: '2026-12-20',
+          filesBackedUp: 42,
+          status: 'success',
+        },
+      }),
+      node('backup-read', 'breefer.dataStore', 'Read Previous Run', 340, 140, {
+        operation: 'get',
+        namespace: 'daily-backups',
+        key: 'latest',
+        value: {},
+      }),
+      node('backup-write', 'breefer.dataStore', 'Save Current Run', 600, 140, {
+        operation: 'set',
+        namespace: 'daily-backups',
+        key: 'latest',
+        value: {
+          runDate: '{{input.date}}',
+          filesBackedUp: '{{input.filesBackedUp}}',
+          status: '{{input.status}}',
+          previousDate: '{{input.value.date}}',
+        },
+      }),
+      node('backup-compose', 'breefer.composeText', 'Compose Backup Note', 860, 140, {
+        template:
+          'Backup {{input.value.status}} for {{input.value.runDate}} — {{input.value.filesBackedUp}} files saved (previous: {{input.value.previousDate}}).',
+        outputField: 'summary',
+        trim: true,
+      }),
+    ],
+    edges: [
+      edge('backup-e1', 'backup-trigger', 'main', 'backup-read'),
+      edge('backup-e2', 'backup-read', 'main', 'backup-write'),
+      edge('backup-e3', 'backup-write', 'main', 'backup-compose'),
+    ],
+  },
+  {
+    id: 'api-url-builder',
+    name: 'API URL Builder',
+    description:
+      'Builds an encoded API URL from a base URL and query parameters, parses it back into components, and writes a request summary.',
+    category: 'Utility',
+    icon: 'link',
+    tags: ['HTTP', 'URL', 'Utility'],
+    nodes: [
+      node('url-trigger', 'breefer.manualTrigger', 'Sample Request Parts', 80, 140, {
+        defaultPayload: {
+          baseUrl: 'https://api.example.com/v1/orders',
+          page: 2,
+          status: 'shipped',
+          search: 'winter coat',
+        },
+      }),
+      node('url-build', 'breefer.urlTools', 'Build API URL', 340, 140, {
+        operation: 'build',
+        url: '{{input.baseUrl}}',
+        query: {
+          page: '{{input.page}}',
+          status: '{{input.status}}',
+          q: '{{input.search}}',
+        },
+      }),
+      node('url-parse', 'breefer.urlTools', 'Parse Built URL', 600, 140, {
+        operation: 'parse',
+        url: '{{input.url}}',
+        query: {},
+      }),
+      node('url-compose', 'breefer.composeText', 'Write Request Summary', 860, 140, {
+        template:
+          'GET {{input.href}}\nStatus filter: {{input.query.status}}\nPage: {{input.query.page}}',
+        outputField: 'requestSummary',
+        trim: true,
+      }),
+    ],
+    edges: [
+      edge('url-e1', 'url-trigger', 'main', 'url-build'),
+      edge('url-e2', 'url-build', 'main', 'url-parse'),
+      edge('url-e3', 'url-parse', 'main', 'url-compose'),
+    ],
+  },
+  {
+    id: 'timesheet-rollup',
+    name: 'Timesheet Rollup',
+    description:
+      'Parses a CSV timesheet, drops duplicate rows, aggregates hours per person, ranks the team, and formats a plain-text rollup.',
+    category: 'Daily',
+    icon: 'clock',
+    tags: ['Daily', 'CSV', 'Rollup'],
+    nodes: [
+      node('timesheet-trigger', 'breefer.manualTrigger', 'Sample Timesheet CSV', 80, 140, {
+        defaultPayload: {
+          csv: 'date,person,project,hours\n2026-12-15,Ada,Beacon,3\n2026-12-15,Ada,Beacon,3\n2026-12-15,Grace,Harbor,2.5\n2026-12-16,Ada,Harbor,4\n2026-12-16,Grace,Beacon,1.5',
+        },
+      }),
+      node('timesheet-parse', 'breefer.csv', 'Parse Timesheet CSV', 340, 140, {
+        operation: 'parse',
+        inputField: 'csv',
+        itemsField: 'entries',
+        delimiter: ',',
+        hasHeader: true,
+      }),
+      node('timesheet-dedupe', 'breefer.dedupeItems', 'Drop Duplicate Entries', 600, 140, {
+        itemsField: 'entries',
+        keyFields: 'date,person,project,hours',
+        caseSensitive: false,
+        keep: 'first',
+      }),
+      node('timesheet-agg', 'breefer.aggregateItems', 'Total By Person', 860, 140, {
+        itemsField: 'entries',
+        groupBy: 'person',
+        aggregations: [
+          { operation: 'count', alias: 'entries' },
+          { operation: 'sum', field: 'hours', alias: 'totalHours' },
+          { operation: 'distinct_count', field: 'project', alias: 'projects' },
+        ],
+        outputField: 'groups',
+      }),
+      node('timesheet-sort', 'breefer.sortItems', 'Rank By Hours', 1120, 140, {
+        itemsField: 'groups',
+        field: 'totalHours',
+        direction: 'desc',
+        valueType: 'number',
+        limit: 0,
+      }),
+      node('timesheet-join', 'breefer.joinItems', 'Format Rollup Lines', 1380, 140, {
+        itemsField: 'groups',
+        itemTemplate: '{{item.key}}: {{item.totalHours}}h across {{item.projects}} project(s)',
+        separator: '\\n',
+        outputField: 'rollup',
+        skipEmpty: true,
+      }),
+      node('timesheet-compose', 'breefer.composeText', 'Write Rollup Report', 1640, 140, {
+        template: 'Timesheet rollup:\n{{input.rollup}}',
+        outputField: 'report',
+        trim: true,
+      }),
+    ],
+    edges: [
+      edge('timesheet-e1', 'timesheet-trigger', 'main', 'timesheet-parse'),
+      edge('timesheet-e2', 'timesheet-parse', 'main', 'timesheet-dedupe'),
+      edge('timesheet-e3', 'timesheet-dedupe', 'main', 'timesheet-agg'),
+      edge('timesheet-e4', 'timesheet-agg', 'main', 'timesheet-sort'),
+      edge('timesheet-e5', 'timesheet-sort', 'main', 'timesheet-join'),
+      edge('timesheet-e6', 'timesheet-join', 'main', 'timesheet-compose'),
+    ],
+  },
 ];
 
 export function findTemplate(templateId: string): WorkflowTemplate | undefined {
