@@ -1,6 +1,6 @@
 # UI Customization, Navigation & Operations Guide
 
-Breefer Beacon ships a compact self-hosted developer-tool interface (charcoal dark theme with warm amber accents, plus a full light theme) using self-hosted Inter and JetBrains Mono. No CDN or telemetry calls are made at runtime.
+Breefer Beacon ships a compact self-hosted developer-tool interface with a distinct “Harbor Watch” identity: a deep tidepool-ink dark theme with antique lamp-brass accents, a mist-paper light theme, and muted field-atlas category pigments instead of neon status colors. It uses self-hosted Inter and JetBrains Mono. No CDN or telemetry calls are made at runtime.
 
 ## Navigation
 
@@ -10,11 +10,11 @@ The left sidebar groups the workspace into three sections:
 - **AI & Models**: Providers, Model Policy, Credentials
 - **Platform**: Custom Nodes, MCP Server, System
 
-The top bar shows the current screen, live API status, command palette (`Ctrl+K`), language selector, theme toggle, and Appearance settings. On narrow screens the sidebar becomes a slide-over drawer opened from the menu button; the Workflows editor hides secondary panels at smaller breakpoints.
+The top bar shows the current screen, live API status, command palette (`Ctrl+K`), language selector (driven by `locales/languages.json`), theme toggle, and Appearance settings. On narrow screens the sidebar becomes a slide-over drawer opened from the menu button; the Workflows editor hides secondary panels at smaller breakpoints. Coarse-pointer devices get larger touch targets automatically.
 
 ## Screens
 
-- **Overview**: real workflow/run/credential/custom-node counts, sampled tokens and cost, recent executions, spend by workflow, model mix, system health (API, version, uptime, memory, SQLite size, scheduler), workspace readiness, and provider status from live API data.
+- **Overview (command center)**: four primary KPI cards (workflows, executions, sampled tokens, sampled cost), three compact workspace signals (credentials, custom nodes, nodes available), recent executions with clickable rows, spend by workflow, model mix, system health (API, version, uptime, scheduler, SQLite size, live memory usage meter), a workspace-readiness checklist that evaluates live data and links to each screen, and provider model-access bars.
 - **Workflows editor**: searchable node palette, drag-to-connect canvas, inspector, live debugger with per-node runtime states (running/completed/failed), branch/port labels on connections, execution stream, cancel active run, and replay from node.
 - **Node Library**: searchable/filterable catalog of all built-in and custom nodes with category counts, full detail pane (ports, parameter schemas/defaults, credentials, examples), copy node type/JSON, and one-click insert into the active workflow (creates a new workflow when none is active). Keyboard shortcuts: `/` focuses search, arrow keys browse the filtered list, `Enter` inserts the selected node, and `Esc` clears the search.
 - **Run History**: server-paginated runs with status/workflow filters, sticky run inspector, node timeline, input/output inspection, replay, and cancellation for active runs.
@@ -31,17 +31,17 @@ The top bar shows the current screen, live API status, command palette (`Ctrl+K`
 
 Open the gear button in the top bar to customize the interface. Settings apply live and persist in `localStorage` (`breefer.ui`):
 
-| Setting           | Options                                                                        |
-| ----------------- | ------------------------------------------------------------------------------ |
-| Theme mode        | Dark (charcoal, default) or Light                                              |
-| Accent color      | Beacon (warm amber), Teal, Violet, Rose, Ocean, Lime, or a custom color picker |
-| Canvas pattern    | Dots, Grid, Blueprint, Plain                                                   |
-| Node shape        | Rounded, Soft (default), Sharp                                                 |
-| Interface density | Compact (default) or Cozy                                                      |
-| Text size         | Small, Medium, Large                                                           |
-| Motion            | Enable or reduce motion                                                        |
+| Setting           | Options                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| Theme mode        | Dark (Harbor ink, default) or Light (Mist paper)                                         |
+| Accent color      | Beacon brass (default), Sea glass, Heather, Clay, Harbor, Moss, or a custom color picker |
+| Canvas pattern    | Dots, Grid, Blueprint, Plain                                                             |
+| Node shape        | Rounded, Soft (default), Sharp                                                           |
+| Interface density | Compact (default) or Cozy                                                                |
+| Text size         | Small, Medium, Large                                                                     |
+| Motion            | Enable or reduce motion                                                                  |
 
-The design uses 4px spacing increments, compact 24–32px controls, subtle 1px borders, flat surfaces, and no gradients or glass effects.
+The design uses 4px spacing increments, compact 24–32px controls (32px minimum on coarse pointers), subtle 1px borders with 3:1 control boundaries, flat surfaces, and no gradients, neon accents, or glass effects. Theme switches suppress transitions for two frames so colors change cleanly. Structural screens show layout-preserving skeletons while loading and concise, actionable empty states when data is missing. `pnpm palette:check` validates contrast and status-hue separation for both themes and all accent presets. See the [Design System & UI Craft Guide](./design-system.md) for tokens, components, interaction rules, and how to add a screen.
 
 ## Canvas Workflow
 
@@ -57,18 +57,22 @@ The design uses 4px spacing increments, compact 24–32px controls, subtle 1px b
 
 ## Keyboard Shortcuts
 
-| Shortcut                       | Action                                                       |
-| ------------------------------ | ------------------------------------------------------------ |
-| `Ctrl+K` / `Cmd+K`             | Open command palette (workflow actions + navigation + nodes) |
-| `Ctrl+Z` / `Cmd+Z`             | Undo (editor)                                                |
-| `Ctrl+Shift+Z` / `Cmd+Shift+Z` | Redo (editor)                                                |
-| `Ctrl+C` / `Ctrl+V`            | Copy and paste the selected node (editor)                    |
-| `Delete` / `Backspace`         | Remove the selected node or edge (editor)                    |
-| `Escape`                       | Close dialogs and command palette                            |
+| Shortcut                       | Action                                                           |
+| ------------------------------ | ---------------------------------------------------------------- |
+| `Ctrl+K` / `Cmd+K`             | Open command palette (grouped actions, navigation, node catalog) |
+| `↑` / `↓` / `Home` / `End`     | Move through command palette results                             |
+| `Enter`                        | Run the highlighted command palette item                         |
+| `/`                            | Focus Node Library search (Node Library screen)                  |
+| `↑` / `↓` then `Enter`         | Browse the filtered Node Library and insert the selected node    |
+| `Ctrl+Z` / `Cmd+Z`             | Undo (editor)                                                    |
+| `Ctrl+Shift+Z` / `Cmd+Shift+Z` | Redo (editor)                                                    |
+| `Ctrl+C` / `Ctrl+V`            | Copy and paste the selected node (editor)                        |
+| `Delete` / `Backspace`         | Remove the selected node or edge (editor)                        |
+| `Escape`                       | Close dialogs, command palette, or clear Node Library search     |
 
 ## Localization & RTL
 
-All UI strings are localized in `locales/en.json` and `locales/ar.json`. Switching to Arabic sets `dir="rtl"` and flips layout using CSS logical properties (sidebar, borders, offsets, and controls).
+UI strings live in `locales/en.json` (source) and `locales/<locale>.json` translations managed through Crowdin. `locales/languages.json` lists supported locale codes, native labels, and text direction; the top-bar selector is generated from it. English and Arabic are bundled eagerly; additional locales are emitted to `/locales/<locale>.json` by the Vite locale-assets plugin and fetched on demand, with missing keys falling back to English. Choosing an RTL locale sets `dir="rtl"` and the layout flips through CSS logical properties (sidebar, borders, offsets, and controls). See the [Localization & Crowdin Guide](../../locales/README.md) for the sync workflow, adding a language, and ICU rules.
 
 ## API Reference
 

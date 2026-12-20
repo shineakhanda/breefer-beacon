@@ -12,7 +12,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { CATEGORY_ORDER, categorySlug } from '../utils/category';
 import { NodeIcon } from './NodeIcon';
 import { Icon } from './ui/Icon';
-import { EmptyState, LoadingState, PageHeader } from './ui/Primitives';
+import { EmptyState, PageHeader, Skeleton, SkeletonRows } from './ui/Primitives';
 
 interface NodeLibraryViewProps {
   activeWorkflowName: string | null;
@@ -182,17 +182,65 @@ export function NodeLibraryView({ activeWorkflowName, onInsertNode }: NodeLibrar
         }
       />
 
-      {error && <div className="error-inline">{error}</div>}
+      {error && nodes.length > 0 && <div className="error-inline">{error}</div>}
 
       {loading && nodes.length === 0 ? (
-        <div className="card">
-          <LoadingState label={t('common.loading')} />
+        <div className="library-layout" role="status" aria-live="polite">
+          <span className="sr-only">{t('common.loading')}</span>
+          <section className="card library-sidebar">
+            <Skeleton width="100%" height={28} radius="5px" />
+            <div className="filter-row" style={{ marginTop: 8 }}>
+              <Skeleton width={44} height={20} radius="999px" />
+              <Skeleton width={74} height={20} radius="999px" />
+              <Skeleton width={58} height={20} radius="999px" />
+            </div>
+            <div className="library-list">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <div key={index} className="library-node-item skeleton-node">
+                  <Skeleton width={28} height={28} radius="7px" />
+                  <span className="library-node-text">
+                    <Skeleton width="48%" height={12} />
+                    <Skeleton width="92%" height={10} />
+                    <Skeleton width="64%" height={10} />
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="card library-detail">
+            <div className="library-detail-head">
+              <Skeleton width={40} height={40} radius="8px" />
+              <div className="library-detail-title">
+                <Skeleton width={180} height={16} />
+                <Skeleton width={110} height={10} />
+              </div>
+            </div>
+            <Skeleton width="86%" height={11} />
+            <Skeleton width="64%" height={11} />
+            <div className="library-section-grid">
+              <div className="library-info-card">
+                <Skeleton width="38%" height={11} />
+                <SkeletonRows rows={2} />
+              </div>
+              <div className="library-info-card">
+                <Skeleton width="44%" height={11} />
+                <SkeletonRows rows={2} />
+              </div>
+            </div>
+            <SkeletonRows rows={4} />
+          </section>
         </div>
       ) : nodes.length === 0 ? (
         <EmptyState
           icon="library"
           title={t('library.emptyTitle')}
-          description={t('library.emptyHint')}
+          description={error ?? t('library.emptyHint')}
+          action={
+            <button type="button" className="btn btn-sm" onClick={() => void load()}>
+              <Icon name="refresh" size={13} />
+              {t('common.refresh')}
+            </button>
+          }
         />
       ) : (
         <div className="library-layout">

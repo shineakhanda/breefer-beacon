@@ -1,84 +1,93 @@
+/* Breefer Beacon — “Harbor Watch”
+ * Deep tidepool-ink surfaces, antique lamp-brass accent, mist-paper light mode,
+ * and low-chroma field-atlas category pigments. Hex notation matches the app.
+ */
+
 :root,
 [data-theme='dark'] {
-  --bg-app: #131416;
-  --bg-sidebar: #101113;
-  --bg-surface: #18191c;
-  --bg-elevated: #1e2024;
-  --bg-subtle: #23252a;
-  --bg-canvas: #151619;
-  --canvas-dot: #282b31;
+  --bg-app: #101917;
+  --bg-sidebar: #0c1412;
+  --bg-surface: #16211f;
+  --bg-elevated: #1c2a27;
+  --bg-subtle: #21312e;
+  --bg-canvas: #121d1a;
+  --canvas-dot: #293d38;
 
-  --border-subtle: #26282e;
-  --border-strong: #353841;
+  --border-subtle: #243733;
+  --border-strong: #36514a;
+  --border-control: #58756d;
 
-  --text-primary: #eceef1;
-  --text-secondary: #b3b8c2;
-  --text-muted: #7c828d;
+  --text-primary: #eae6da;
+  --text-secondary: #b7c3bb;
+  --text-muted: #8d9f97;
 
-  --accent: #f59e0b;
-  --accent-hover: #fbbf24;
-  --accent-subtle: #3a2a0b;
-  --accent-contrast: #1a1303;
+  --accent: #cfae72;
+  --accent-hover: #e0c58c;
+  --accent-subtle: #332c1e;
+  --accent-contrast: #1b160b;
 
-  --edge-color: #454a55;
+  --edge-color: #58726a;
 
-  --status-success: #4ade80;
-  --status-success-bg: #0b2f1c;
-  --status-danger: #fb7185;
-  --status-danger-bg: #3a0f19;
-  --status-warning: #fbbf24;
-  --status-warning-bg: #3a2a0b;
-  --status-info: #60a5fa;
-  --status-info-bg: #12233f;
+  --status-success: #89b89d;
+  --status-success-bg: #142c23;
+  --status-danger: #cf8d91;
+  --status-danger-bg: #38201f;
+  --status-warning: #cb855c;
+  --status-warning-bg: #33231a;
+  --status-info: #8baec6;
+  --status-info-bg: #142630;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.38);
-  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 1px 2px rgba(3, 10, 8, 0.35);
+  --shadow-md: 0 8px 24px rgba(3, 10, 8, 0.46);
+  --shadow-lg: 0 18px 48px rgba(3, 10, 8, 0.6);
 
-  --glass-bg: #101113;
+  --glass-bg: #0c1412;
   --glass-border: var(--border-subtle);
+  --overlay-backdrop: rgba(4, 10, 9, 0.64);
 
   color-scheme: dark;
 }
 
 [data-theme='light'] {
-  --bg-app: #f5f5f6;
-  --bg-sidebar: #ececee;
-  --bg-surface: #ffffff;
+  --bg-app: #eef0e9;
+  --bg-sidebar: #e4e8de;
+  --bg-surface: #fafbf6;
   --bg-elevated: #ffffff;
-  --bg-subtle: #ececef;
-  --bg-canvas: #fafafa;
-  --canvas-dot: #d6d6db;
+  --bg-subtle: #e2e7dc;
+  --bg-canvas: #f2f5ee;
+  --canvas-dot: #cfd8cb;
 
-  --border-subtle: #e2e2e6;
-  --border-strong: #cfcfd6;
+  --border-subtle: #d7ddd0;
+  --border-strong: #b8c4b6;
+  --border-control: #75877c;
 
-  --text-primary: #17181b;
-  --text-secondary: #4d515a;
-  --text-muted: #7c818b;
+  --text-primary: #17201c;
+  --text-secondary: #425149;
+  --text-muted: #55645b;
 
-  --accent: #d97706;
-  --accent-hover: #b45309;
-  --accent-subtle: #fef3c7;
-  --accent-contrast: #ffffff;
+  --accent: #7d5d26;
+  --accent-hover: #65491b;
+  --accent-subtle: #f0e6d2;
+  --accent-contrast: #fffaf0;
 
-  --edge-color: #b9bcc5;
+  --edge-color: #788a82;
 
-  --status-success: #15803d;
-  --status-success-bg: #dcfce7;
-  --status-danger: #be123c;
-  --status-danger-bg: #ffe4e6;
-  --status-warning: #b45309;
-  --status-warning-bg: #fef3c7;
-  --status-info: #1d4ed8;
-  --status-info-bg: #dbeafe;
+  --status-success: #2e6a50;
+  --status-success-bg: #dcece2;
+  --status-danger: #94424c;
+  --status-danger-bg: #f3e1e3;
+  --status-warning: #914d27;
+  --status-warning-bg: #f2e4d1;
+  --status-info: #3d6280;
+  --status-info-bg: #dfe9f0;
 
-  --shadow-sm: 0 1px 2px rgba(23, 24, 27, 0.06);
-  --shadow-md: 0 8px 24px rgba(23, 24, 27, 0.1);
-  --shadow-lg: 0 18px 48px rgba(23, 24, 27, 0.16);
+  --shadow-sm: 0 1px 2px rgba(20, 32, 27, 0.07);
+  --shadow-md: 0 8px 24px rgba(20, 32, 27, 0.12);
+  --shadow-lg: 0 18px 48px rgba(20, 32, 27, 0.18);
 
-  --glass-bg: #ffffff;
+  --glass-bg: #fafbf6;
   --glass-border: var(--border-subtle);
+  --overlay-backdrop: rgba(20, 32, 27, 0.42);
 
   color-scheme: light;
 }
@@ -105,27 +114,27 @@
   --radius-lg: 10px;
   --radius-xl: 12px;
 
-  --category-triggers: #d97706;
-  --category-http: #0ea5e9;
-  --category-llm: #8b5cf6;
-  --category-logic: #10b981;
-  --category-data: #14b8a6;
-  --category-utility: #64748b;
-  --category-custom: #f43f5e;
-  --category-files: #b45309;
-  --category-database: #3b82f6;
-  --category-messaging: #ec4899;
+  --category-triggers: #7e5e29;
+  --category-http: #44687f;
+  --category-llm: #66577f;
+  --category-logic: #4c6f59;
+  --category-data: #3d6c67;
+  --category-utility: #5d6a60;
+  --category-custom: #8d4f44;
+  --category-files: #725b3d;
+  --category-database: #4f5e7d;
+  --category-messaging: #785068;
 }
 
 [data-theme='dark'] {
-  --category-triggers: #f59e0b;
-  --category-http: #38bdf8;
-  --category-llm: #a78bfa;
-  --category-logic: #34d399;
-  --category-data: #2dd4bf;
-  --category-utility: #94a3b8;
-  --category-custom: #fb7185;
-  --category-files: #fbbf24;
-  --category-database: #60a5fa;
-  --category-messaging: #f472b6;
+  --category-triggers: #c7a66b;
+  --category-http: #8ca9bb;
+  --category-llm: #a89bb6;
+  --category-logic: #8cac97;
+  --category-data: #82aaa4;
+  --category-utility: #9eaa9d;
+  --category-custom: #c58d81;
+  --category-files: #b89a76;
+  --category-database: #96a2bc;
+  --category-messaging: #b591a6;
 }

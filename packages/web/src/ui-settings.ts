@@ -31,39 +31,39 @@ export interface AccentPresetDefinition {
 export const ACCENT_PRESETS: Record<AccentPreset, AccentPresetDefinition> = {
   beacon: {
     labelKey: 'accent.beacon',
-    swatch: '#f59e0b',
-    light: { accent: '#d97706', hover: '#b45309', subtle: '#fef3c7', contrast: '#ffffff' },
-    dark: { accent: '#f59e0b', hover: '#fbbf24', subtle: '#3a2a0b', contrast: '#1a1303' },
+    swatch: '#c9a66b',
+    light: { accent: '#7d5d26', hover: '#65491b', subtle: '#f0e6d2', contrast: '#fffaf0' },
+    dark: { accent: '#cfae72', hover: '#e0c58c', subtle: '#332c1e', contrast: '#1b160b' },
   },
   teal: {
     labelKey: 'accent.teal',
-    swatch: '#14b8a6',
-    light: { accent: '#0f766e', hover: '#115e59', subtle: '#d5f5ef', contrast: '#f2fffd' },
-    dark: { accent: '#2dd4bf', hover: '#5eead4', subtle: '#04302b', contrast: '#04211d' },
+    swatch: '#7ea8a1',
+    light: { accent: '#356b63', hover: '#2a5750', subtle: '#dcebe6', contrast: '#f6fbf9' },
+    dark: { accent: '#85b0a8', hover: '#a2c5be', subtle: '#19302c', contrast: '#0c1a18' },
   },
   violet: {
     labelKey: 'accent.violet',
-    swatch: '#8b5cf6',
-    light: { accent: '#6d28d9', hover: '#5b21b6', subtle: '#ece7fd', contrast: '#faf7ff' },
-    dark: { accent: '#a78bfa', hover: '#c4b5fd', subtle: '#2a1b52', contrast: '#191238' },
+    swatch: '#a394b2',
+    light: { accent: '#65537b', hover: '#544368', subtle: '#e8e1ee', contrast: '#fbf8ff' },
+    dark: { accent: '#ab9cb9', hover: '#c1b4cd', subtle: '#2a2433', contrast: '#17121c' },
   },
   rose: {
     labelKey: 'accent.rose',
-    swatch: '#f43f5e',
-    light: { accent: '#be123c', hover: '#9f1239', subtle: '#ffe3e8', contrast: '#fff7f9' },
-    dark: { accent: '#fb7185', hover: '#fda4af', subtle: '#4a1220', contrast: '#20070d' },
+    swatch: '#c58c7f',
+    light: { accent: '#8a4d42', hover: '#733e35', subtle: '#f2e2dd', contrast: '#fff8f5' },
+    dark: { accent: '#c99184', hover: '#dbaa9f', subtle: '#34211d', contrast: '#1c100d' },
   },
   ocean: {
     labelKey: 'accent.ocean',
-    swatch: '#3b82f6',
-    light: { accent: '#1d4ed8', hover: '#1e40af', subtle: '#dbeafe', contrast: '#f5f9ff' },
-    dark: { accent: '#60a5fa', hover: '#93c5fd', subtle: '#14284f', contrast: '#081226' },
+    swatch: '#88a4b8',
+    light: { accent: '#3f617b', hover: '#33516a', subtle: '#dde8ef', contrast: '#f7fbfd' },
+    dark: { accent: '#8dabc0', hover: '#a8c0d1', subtle: '#1a2b34', contrast: '#0c151b' },
   },
   lime: {
     labelKey: 'accent.lime',
-    swatch: '#84cc16',
-    light: { accent: '#4d7c0f', hover: '#3f6212', subtle: '#eaf7c8', contrast: '#fafff2' },
-    dark: { accent: '#a3e635', hover: '#bef264', subtle: '#22330a', contrast: '#101a04' },
+    swatch: '#8fa68a',
+    light: { accent: '#4f6a49', hover: '#40573b', subtle: '#e1ebdd', contrast: '#f8fcf6' },
+    dark: { accent: '#96af91', hover: '#afc4aa', subtle: '#1f2c1d', contrast: '#10160f' },
   },
 };
 
@@ -167,25 +167,38 @@ function mixHexColor(from: string, to: string, weightTo: number): string {
   });
 }
 
-function relativeBrightness(hex: string): number {
+function srgbLuminance(hex: string): number {
   const rgb = parseHexColor(hex);
   if (!rgb) return 0;
-  return (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
+  const channel = (value: number) => {
+    const s = value / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+
+function readableTextOn(background: string): string {
+  const bg = srgbLuminance(background);
+  const darkInk = '#1b160b';
+  const lightInk = '#fffaf0';
+  const darkRatio = (bg + 0.05) / (srgbLuminance(darkInk) + 0.05);
+  const lightRatio = (srgbLuminance(lightInk) + 0.05) / (bg + 0.05);
+  return darkRatio >= lightRatio ? darkInk : lightInk;
 }
 
 export function deriveCustomAccentColors(hex: string, theme: 'light' | 'dark'): AccentColors {
-  const base = parseHexColor(hex) ? hex : '#f59e0b';
+  const base = parseHexColor(hex) ? hex : '#c9a66b';
   if (theme === 'dark') {
-    const accent = mixHexColor(base, '#ffffff', 0.22);
-    const hover = mixHexColor(base, '#ffffff', 0.42);
-    const subtle = mixHexColor(base, '#0b0f14', 0.78);
-    const contrast = relativeBrightness(accent) > 0.55 ? '#141210' : '#ffffff';
+    const accent = mixHexColor(base, '#fffaf0', 0.22);
+    const hover = mixHexColor(base, '#fffaf0', 0.42);
+    const subtle = mixHexColor(base, '#0c1412', 0.78);
+    const contrast = readableTextOn(accent);
     return { accent, hover, subtle, contrast };
   }
-  const accent = mixHexColor(base, '#000000', 0.12);
-  const hover = mixHexColor(base, '#000000', 0.28);
-  const subtle = mixHexColor(base, '#ffffff', 0.86);
-  const contrast = relativeBrightness(accent) > 0.58 ? '#141210' : '#ffffff';
+  const accent = mixHexColor(base, '#17201c', 0.12);
+  const hover = mixHexColor(base, '#17201c', 0.28);
+  const subtle = mixHexColor(base, '#fafbf6', 0.86);
+  const contrast = readableTextOn(accent);
   return { accent, hover, subtle, contrast };
 }
 

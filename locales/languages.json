@@ -1,0 +1,15 @@
+{
+  "sourceLocale": "en",
+  "languages": [
+    {
+      "code": "en",
+      "label": "English",
+      "dir": "ltr"
+    },
+    {
+      "code": "ar",
+      "label": "العربية",
+      "dir": "rtl"
+    }
+  ]
+}

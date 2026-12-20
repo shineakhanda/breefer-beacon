@@ -32,12 +32,46 @@ interface StatCardProps {
 export function StatCard({ label, value, hint, icon, tone = 'default' }: StatCardProps) {
   return (
     <div className={`stat-card${tone !== 'default' ? ` tone-${tone}` : ''}`}>
-      <div className="stat-card-label">
-        {icon && <Icon name={icon} size={13} />}
-        <span>{label}</span>
+      <div className="stat-card-head">
+        <span className="stat-card-label">{label}</span>
+        {icon && (
+          <span className="stat-card-icon" aria-hidden="true">
+            <Icon name={icon} size={14} />
+          </span>
+        )}
       </div>
       <div className="stat-card-value">{value}</div>
       {hint && <div className="stat-card-hint">{hint}</div>}
+    </div>
+  );
+}
+
+interface SkeletonProps {
+  width?: number | string;
+  height?: number | string;
+  radius?: string;
+  className?: string;
+}
+
+export function Skeleton({ width, height = 12, radius, className }: SkeletonProps) {
+  return (
+    <span
+      className={`skeleton${className ? ` ${className}` : ''}`}
+      style={{ width, height, borderRadius: radius }}
+      aria-hidden="true"
+    />
+  );
+}
+
+export function SkeletonRows({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="skeleton-stack" aria-hidden="true">
+      {Array.from({ length: rows }).map((_, index) => (
+        <div key={index} className="skeleton-row">
+          <Skeleton width="42%" height={11} />
+          <Skeleton width="24%" height={11} />
+        </div>
+      ))}
     </div>
   );
 }

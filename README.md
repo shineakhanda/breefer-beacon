@@ -37,8 +37,9 @@ Open the **Node Library** screen to search and filter every built-in and custom 
 - Scheduled workflows: `Schedule Trigger` nodes are executed automatically by the server scheduler (disable with `BREEFER_SCHEDULER_ENABLED=false`)
 - MCP control server: 32 tools plus `breefer://` resources for AI agents/clients, returning JSON text + `structuredContent`
 - Discover gallery: one-click workflow templates (9 runnable starters including CSV scorecards, API cleanup pipelines, and notification routing), plus a built-in MCP connect hub with copy-ready configs for Claude Desktop, Cursor, and Codex
-- Customizable UI studio: charcoal dark theme by default (charcoal/amber) with a full light theme, self-hosted Inter + JetBrains Mono, compact 4px spacing system, six accent presets plus a custom color picker, canvas patterns (dots/grid/blueprint/plain), node shape styles, density, text size, and reduced-motion toggle saved per browser
-- Navigation & dashboards: sidebar navigation with grouped sections, real-data Overview dashboard (executions, spend, system health), Provider & model management (including local Ollama/LM Studio/vLLM setup), Policy simulator, Run history inspector, Administration/backup-restore screen, and MCP server management screen
+- Customizable UI studio: “Harbor Watch” — deep tidepool-ink dark theme with antique lamp-brass accents, mist-paper light theme, and muted field-atlas category pigments; self-hosted Inter + JetBrains Mono, compact 4px spacing system, six natural-pigment accent presets (Beacon brass, Sea glass, Heather, Clay, Harbor, Moss) plus a custom color picker, canvas patterns (dots/grid/blueprint/plain), node shape styles, density, text size, and reduced-motion toggle saved per browser
+- Navigation & dashboards: sidebar navigation with grouped sections, real-data Overview command center (primary KPIs, workspace signals, recent executions, spend/model mix, system health with memory meter, live workspace-readiness checklist, provider access bars), Provider & model management (including local Ollama/LM Studio/vLLM setup), Policy simulator, Run history inspector, Administration/backup-restore screen, and MCP server management screen
+- Keyboard-first command palette: `Ctrl/Cmd+K` opens a grouped, filterable palette (actions, navigation, node catalog) with arrow-key/Home/End navigation, `Enter` to run, `Esc` to close, and result counts
 - Canvas craft: category-colored node cards with SVG icons, drag-and-drop from the palette, drag-to-connect ports, fit-to-view, auto-arrange, clickable minimap, searchable/collapsible node groups, branch labels on conditional edges, live per-node execution states, and cancel active run
 - Version diff & rollback: automatic version snapshots with visual JSON diffing
 - Cost & latency analytics: live token and USD aggregations per workflow and per model
@@ -47,8 +48,8 @@ Open the **Node Library** screen to search and filter every built-in and custom 
 - Portable backup & restore: JSON snapshot of workflows, custom nodes, and model policy via `/api/admin/backup` and `/api/admin/restore` (credentials stay encrypted in SQLite)
 - Lightweight self-hosting: single Node process serves API + built UI (`pnpm start`) with SQLite + scheduler; systemd unit tuned for 512 MB–1 GB VPS hosts; web bundle performance budget enforced in CI
 - Observability: structured JSON logs with correlation IDs and Prometheus `/api/metrics`
-- Internationalization: ICU MessageFormat (`locales/en.json`, `locales/ar.json` with RTL support) and Crowdin sync workflow
-- Themes: designed Dark (default) & Light modes; no CDN or telemetry calls
+- Internationalization: ICU MessageFormat (`locales/en.json`, `locales/ar.json` with RTL), a runtime `locales/languages.json` manifest, lazy loading for additional Crowdin locales, an in-app language selector, and an approved-only Crowdin PR sync workflow validated by `pnpm i18n:check`
+- Themes: designed Harbor-ink Dark (default) & Mist-paper Light modes with muted, non-neon status and category palettes; contrast and hue separation enforced by `pnpm palette:check` across both themes and all accent presets; no CDN or telemetry calls
 
 ## Quick Start
 
@@ -100,6 +101,8 @@ docker compose up --build
 ```bash
 pnpm typecheck
 pnpm lint
+pnpm i18n:check
+pnpm palette:check
 pnpm format:check
 pnpm build
 pnpm budget
@@ -119,6 +122,7 @@ pnpm docs:catalog
 - [Add a Provider in 15 Minutes](./docs/tutorials/add-provider-in-15-minutes.md)
 - [Custom JavaScript Nodes Guide](./docs/guides/custom-nodes.md)
 - [UI Customization & Discover Guide](./docs/guides/ui-customization.md)
+- [Design System & UI Craft Guide](./docs/guides/design-system.md)
 - [n8n Workflow Import Guide](./docs/guides/n8n-import.md)
 - [Generated Node Catalog](./docs/node-catalog.md)
 - [Localization & Crowdin Guide](./locales/README.md)

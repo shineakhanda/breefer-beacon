@@ -11,13 +11,22 @@ import type {
 import { useI18n } from '../i18n/I18nContext';
 import type { ViewId } from '../navigation';
 import { formatBytes, formatDuration, formatUptime } from '../utils/format';
-import { Icon } from './ui/Icon';
-import { EmptyState, LoadingState, PageHeader, StatCard } from './ui/Primitives';
+import { Icon, type IconName } from './ui/Icon';
+import { EmptyState, PageHeader, Skeleton, SkeletonRows, StatCard } from './ui/Primitives';
 
 interface OverviewViewProps {
   apiOnline: boolean | null;
   onNavigate: (view: ViewId) => void;
   onNewWorkflow: () => void;
+}
+
+interface ReadinessItem {
+  key: string;
+  label: string;
+  detail: string;
+  ready: boolean;
+  target: ViewId;
+  icon: IconName;
 }
 
 function isSystemInfo(value: unknown): value is AdminSystemInfo {
@@ -35,6 +44,52 @@ function isAnalytics(value: unknown): value is AnalyticsCostsResponse {
     value !== null &&
     Array.isArray((value as AnalyticsCostsResponse).byWorkflow) &&
     Array.isArray((value as AnalyticsCostsResponse).byModel)
+  );
+}
+
+function OverviewSkeleton({ label }: { label: string }) {
+  return (
+    <div className="overview-skeleton" role="status" aria-live="polite">
+      <span className="sr-only">{label}</span>
+      <div className="stat-grid stat-grid-primary">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div key={index} className="stat-card">
+            <div className="stat-card-head">
+              <Skeleton width="52%" height={10} />
+              <Skeleton width={28} height={28} radius="8px" />
+            </div>
+            <Skeleton width="48%" height={26} />
+            <Skeleton width="72%" height={10} />
+          </div>
+        ))}
+      </div>
+      <div className="overview-grid">
+        <div className="stack">
+          <div className="card">
+            <Skeleton width="32%" height={12} />
+            <div style={{ height: 12 }} />
+            <SkeletonRows rows={4} />
+          </div>
+          <div className="card">
+            <Skeleton width="28%" height={12} />
+            <div style={{ height: 12 }} />
+            <SkeletonRows rows={3} />
+          </div>
+        </div>
+        <div className="stack">
+          <div className="card">
+            <Skeleton width="40%" height={12} />
+            <div style={{ height: 12 }} />
+            <SkeletonRows rows={4} />
+          </div>
+          <div className="card">
+            <Skeleton width="46%" height={12} />
+            <div style={{ height: 12 }} />
+            <SkeletonRows rows={3} />
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -93,6 +148,50 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
     (sum, provider) => sum + provider.models.filter((model) => model.policy.allowed).length,
     0,
   );
+  const credentialsCount = system?.counts.credentials ?? 0;
+  const customNodesCount = system?.counts.customNodes ?? 0;
+  const nodesCount = system?.counts.nodes ?? 0;
+
+  const readiness: ReadinessItem[] = [
+    {
+      key: 'providers',
+      label: t('overview.checkProviders'),
+      detail: t('overview.checkProvidersHint', { allowed: allowedModels, total: totalModels }),
+      ready: providers.length > 0 && totalModels > 0,
+      target: 'providers',
+      icon: 'providers',
+    },
+    {
+      key: 'policy',
+      label: t('overview.checkPolicy'),
+      detail: policy
+        ? t('overview.checkPolicyHint', {
+            count: policy.rules.length,
+            action: policy.defaultAction,
+          })
+        : t('overview.needsSetup'),
+      ready: Boolean(policy),
+      target: 'policy',
+      icon: 'policy',
+    },
+    {
+      key: 'credentials',
+      label: t('overview.checkCredentials'),
+      detail: t('overview.checkCredentialsHint', { count: credentialsCount }),
+      ready: credentialsCount > 0,
+      target: 'credentials',
+      icon: 'credentials',
+    },
+    {
+      key: 'templates',
+      label: t('overview.checkTemplates'),
+      detail: t('overview.checkTemplatesHint', { count: templates.length }),
+      ready: templates.length > 0,
+      target: 'templates',
+      icon: 'templates',
+    },
+  ];
+  const readyCount = readiness.filter((item) => item.ready).length;
 
   const byWorkflow = [...(analytics?.byWorkflow ?? [])].sort((a, b) => b.costUsd - a.costUsd);
   const costDriven = (analytics?.totalCostUsd ?? 0) > 0;
@@ -103,6 +202,12 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
   const byModel = [...(analytics?.byModel ?? [])].sort((a, b) => b.tokens - a.tokens).slice(0, 5);
   const maxModelTokens = Math.max(1, ...byModel.map((row) => row.tokens));
   const online = apiOnline !== false;
+  const healthy = online && Boolean(system);
+  const memoryPercent =
+    system && system.host.totalMemoryBytes > 0
+      ? Math.min(100, Math.round((system.memory.rssBytes / system.host.totalMemoryBytes) * 100))
+      : 0;
+  const memoryTone = memoryPercent >= 85 ? 'danger' : memoryPercent >= 70 ? 'warning' : 'info';
 
   return (
     <div className="page-container">
@@ -136,12 +241,10 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
       {error && <div className="error-inline">{error}</div>}
 
       {loading && !system ? (
-        <div className="card">
-          <LoadingState label={t('common.loading')} />
-        </div>
+        <OverviewSkeleton label={t('common.loading')} />
       ) : (
         <>
-          <div className="stat-grid">
+          <div className="stat-grid stat-grid-primary">
             <StatCard
               label={t('overview.workflows')}
               value={system?.counts.workflows ?? 0}
@@ -168,18 +271,39 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
               hint={t('overview.costHint')}
               icon="zap"
             />
-            <StatCard
-              label={t('overview.credentials')}
-              value={system?.counts.credentials ?? 0}
-              hint={t('overview.credentialsHint')}
-              icon="credentials"
-            />
-            <StatCard
-              label={t('overview.customNodes')}
-              value={system?.counts.customNodes ?? 0}
-              hint={t('overview.customNodesHint')}
-              icon="custom"
-            />
+          </div>
+
+          <div className="overview-signals" aria-label={t('overview.secondaryLabel')}>
+            <div className="signal-card">
+              <span className="signal-icon">
+                <Icon name="credentials" size={14} />
+              </span>
+              <div>
+                <div className="signal-label">{t('overview.credentials')}</div>
+                <div className="signal-value">{credentialsCount}</div>
+                <div className="signal-hint">{t('overview.credentialsHint')}</div>
+              </div>
+            </div>
+            <div className="signal-card">
+              <span className="signal-icon">
+                <Icon name="custom" size={14} />
+              </span>
+              <div>
+                <div className="signal-label">{t('overview.customNodes')}</div>
+                <div className="signal-value">{customNodesCount}</div>
+                <div className="signal-hint">{t('overview.customNodesHint')}</div>
+              </div>
+            </div>
+            <div className="signal-card">
+              <span className="signal-icon">
+                <Icon name="library" size={14} />
+              </span>
+              <div>
+                <div className="signal-label">{t('overview.nodesLabel')}</div>
+                <div className="signal-value">{nodesCount}</div>
+                <div className="signal-hint">{t('overview.nodesHint')}</div>
+              </div>
+            </div>
           </div>
 
           <div className="overview-grid">
@@ -203,7 +327,7 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
                   <EmptyState
                     icon="history"
                     title={t('overview.noRunsTitle')}
-                    description={t('runs.empty')}
+                    description={t('overview.noRunsDescription')}
                     action={
                       <button type="button" className="btn btn-sm" onClick={onNewWorkflow}>
                         {t('workflow.new')}
@@ -211,21 +335,29 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
                     }
                   />
                 ) : (
-                  <div>
+                  <div className="run-mini-list">
                     {runs.map((run) => (
-                      <div key={run.id} className="run-row-mini">
-                        <div className="run-row-main">
+                      <button
+                        key={run.id}
+                        type="button"
+                        className="run-row-mini run-row-button"
+                        onClick={() => onNavigate('runs')}
+                      >
+                        <span className="run-row-main">
                           <span className="run-row-name">{run.workflowName}</span>
                           <span className="run-row-meta">
                             {run.mode} · {formatDate(run.startedAt)} ·{' '}
                             {formatDuration(run.durationMs)}
                           </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        </span>
+                        <span className="run-row-side">
                           <span className={`badge badge-${run.status}`}>{run.status}</span>
-                          <span className="run-row-meta">{formatCurrency(run.totalCostUsd)}</span>
-                        </div>
-                      </div>
+                          <span className="run-row-meta run-row-cost">
+                            {formatCurrency(run.totalCostUsd)}
+                          </span>
+                          <Icon name="chevronRight" size={12} />
+                        </span>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -256,7 +388,7 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
                     description={t('analytics.empty')}
                   />
                 ) : (
-                  <div className="stack" style={{ gap: 10 }}>
+                  <div className="stack" style={{ gap: 12 }}>
                     {byWorkflow.slice(0, 5).map((row) => {
                       const metric = costDriven ? row.costUsd : row.tokens;
                       return (
@@ -295,7 +427,7 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
                     description={t('analytics.empty')}
                   />
                 ) : (
-                  <div className="stack" style={{ gap: 10 }}>
+                  <div className="stack" style={{ gap: 12 }}>
                     {byModel.map((row) => (
                       <div key={`${row.provider}/${row.model}`} className="bar-row">
                         <div className="bar-row-head">
@@ -324,8 +456,13 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
             <div className="stack">
               <section className="card">
                 <div className="card-header">
-                  <h2 className="card-title">{t('overview.systemHealth')}</h2>
-                  <span className="badge badge-completed">{t('overview.operational')}</span>
+                  <div>
+                    <h2 className="card-title">{t('overview.systemHealth')}</h2>
+                    <p className="card-subtitle">{t('overview.systemHealthHint')}</p>
+                  </div>
+                  <span className={`badge badge-${healthy ? 'completed' : 'failed'}`}>
+                    {healthy ? t('overview.operational') : t('overview.attention')}
+                  </span>
                 </div>
                 <div className="health-list">
                   <div className="health-row">
@@ -348,11 +485,9 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
                     </span>
                   </div>
                   <div className="health-row">
-                    <span className="health-row-label">{t('overview.memory')}</span>
+                    <span className="health-row-label">{t('overview.scheduler')}</span>
                     <span className="health-row-value">
-                      {system
-                        ? `${formatBytes(system.memory.rssBytes)} RSS · ${formatBytes(system.memory.heapUsedBytes)} heap`
-                        : '—'}
+                      {system?.scheduler.enabled ? t('common.enabled') : t('common.disabled')}
                     </span>
                   </div>
                   <div className="health-row">
@@ -363,13 +498,37 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
                         : '—'}
                     </span>
                   </div>
-                  <div className="health-row">
-                    <span className="health-row-label">{t('overview.scheduler')}</span>
-                    <span className="health-row-value">
-                      {system?.scheduler.enabled ? t('common.enabled') : t('common.disabled')}
-                    </span>
-                  </div>
                 </div>
+                {system && (
+                  <div className="health-meter">
+                    <div className="health-meter-head">
+                      <span>{t('overview.memory')}</span>
+                      <span className="mono">{memoryPercent}%</span>
+                    </div>
+                    <div
+                      className="bar-track"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={memoryPercent}
+                      aria-label={t('overview.memory')}
+                    >
+                      <div
+                        className={`bar-fill ${memoryTone}`}
+                        style={{ width: `${Math.max(3, memoryPercent)}%` }}
+                      />
+                    </div>
+                    <div className="health-meter-meta">
+                      <span>
+                        {t('overview.memoryDetail', {
+                          used: formatBytes(system.memory.rssBytes),
+                          total: formatBytes(system.host.totalMemoryBytes),
+                        })}
+                      </span>
+                      <span className="mono">{formatBytes(system.memory.heapUsedBytes)} heap</span>
+                    </div>
+                  </div>
+                )}
                 <div className="quick-actions" style={{ marginTop: 12 }}>
                   <button type="button" className="btn btn-sm" onClick={() => onNavigate('admin')}>
                     <Icon name="admin" size={13} />
@@ -378,56 +537,67 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
                 </div>
               </section>
 
-              <section className="card">
+              <section className="card readiness-card">
                 <div className="card-header">
-                  <h2 className="card-title">{t('overview.workspace')}</h2>
-                </div>
-                <div className="health-list">
-                  <div className="health-row">
-                    <span className="health-row-label">{t('overview.providers')}</span>
-                    <span className="health-row-value">
-                      {providers.length} · {allowedModels}/{totalModels}{' '}
-                      {t('overview.modelsAllowed')}
-                    </span>
+                  <div>
+                    <h2 className="card-title">{t('overview.workspace')}</h2>
+                    <p className="card-subtitle">{t('overview.readinessHint')}</p>
                   </div>
-                  <div className="health-row">
-                    <span className="health-row-label">{t('overview.policyRules')}</span>
-                    <span className="health-row-value">
-                      {policy ? policy.rules.length : '—'} ({policy?.defaultAction ?? '—'})
-                    </span>
-                  </div>
-                  <div className="health-row">
-                    <span className="health-row-label">{t('overview.templates')}</span>
-                    <span className="health-row-value">{templates.length}</span>
-                  </div>
-                </div>
-                <div className="quick-actions" style={{ marginTop: 12 }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => onNavigate('providers')}
+                  <span
+                    className={`badge ${readyCount === readiness.length ? 'badge-completed' : 'badge-pending'}`}
                   >
-                    <Icon name="providers" size={13} />
-                    {t('nav.providers')}
-                  </button>
-                  <button type="button" className="btn btn-sm" onClick={() => onNavigate('policy')}>
-                    <Icon name="policy" size={13} />
-                    {t('nav.policy')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => onNavigate('templates')}
-                  >
-                    <Icon name="templates" size={13} />
-                    {t('nav.templates')}
-                  </button>
+                    {t('overview.readinessProgress', {
+                      done: readyCount,
+                      total: readiness.length,
+                    })}
+                  </span>
+                </div>
+                <div
+                  className="bar-track readiness-track"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={readiness.length}
+                  aria-valuenow={readyCount}
+                  aria-label={t('overview.workspace')}
+                >
+                  <div
+                    className="bar-fill success"
+                    style={{
+                      width: `${Math.max(4, Math.round((readyCount / readiness.length) * 100))}%`,
+                    }}
+                  />
+                </div>
+                <div className="readiness-list">
+                  {readiness.map((item) => (
+                    <div key={item.key} className={`readiness-row${item.ready ? ' is-ready' : ''}`}>
+                      <span className="readiness-icon" aria-hidden="true">
+                        <Icon name={item.ready ? 'check' : item.icon} size={13} />
+                      </span>
+                      <span className="readiness-text">
+                        <strong>{item.label}</strong>
+                        <span>{item.detail}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost readiness-btn"
+                        aria-label={`${t('overview.openSection')} ${item.label}`}
+                        title={`${t('overview.openSection')} ${item.label}`}
+                        onClick={() => onNavigate(item.target)}
+                      >
+                        {t('overview.openSection')}
+                        <Icon name="chevronRight" size={12} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </section>
 
               <section className="card">
                 <div className="card-header">
-                  <h2 className="card-title">{t('overview.providerStatus')}</h2>
+                  <div>
+                    <h2 className="card-title">{t('overview.providerStatus')}</h2>
+                    <p className="card-subtitle">{t('overview.providerStatusHint')}</p>
+                  </div>
                 </div>
                 {providers.length === 0 ? (
                   <EmptyState
@@ -449,12 +619,23 @@ export function OverviewView({ apiOnline, onNavigate, onNewWorkflow }: OverviewV
                       const allowed = provider.models.filter(
                         (model) => model.policy.allowed,
                       ).length;
+                      const total = provider.models.length;
                       return (
-                        <div key={provider.id} className="health-row">
-                          <span className="health-row-label">{provider.name}</span>
-                          <span className="health-row-value">
-                            {allowed}/{provider.models.length} {t('overview.allowed')}
-                          </span>
+                        <div key={provider.id} className="provider-health-row">
+                          <div className="health-row">
+                            <span className="health-row-label">{provider.name}</span>
+                            <span className="health-row-value">
+                              {allowed}/{total} {t('overview.allowed')}
+                            </span>
+                          </div>
+                          <div className="bar-track">
+                            <div
+                              className="bar-fill success"
+                              style={{
+                                width: `${total > 0 ? Math.max(4, Math.round((allowed / total) * 100)) : 0}%`,
+                              }}
+                            />
+                          </div>
                         </div>
                       );
                     })}
