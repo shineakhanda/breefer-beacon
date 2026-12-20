@@ -2,6 +2,21 @@
 
 All notable changes to Breefer Beacon will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **6 new built-in nodes (33 total)**:
+  - `Dedupe Items` (`breefer.dedupeItems`) in `@breefer/node-array-tools`: removes duplicate items using one or more key fields (or whole-item comparison), case-insensitive matching, first/last retention, and duplicate counts/keys.
+  - `Join Items` (`breefer.joinItems`) in `@breefer/node-array-tools`: renders arrays into text blocks with per-item templates (`{{item.field}}`) and escaped `\n`/`\t` separators for digests, messages, and reports.
+  - `Parse JSON` (`breefer.parseJson`) in `@breefer/node-json-transform`: parses nested JSON text, unwraps Markdown code fences from LLM responses, and either throws or returns `valid`/`parseError` for branching.
+  - `Compose Text` (`breefer.composeText`) in `@breefer/node-text-tools`: renders plain-text reports and messages from `{{input.field}}` templates with configurable output field and trimming.
+  - `URL Builder & Parser` (`breefer.urlTools`) in `@breefer/node-text-tools`: builds encoded HTTP(S) URLs with templated/array query parameters, or parses URLs into origin, host, path, hash, and decoded query values.
+  - `Data Store (JSON)` (`breefer.dataStore`) in new `@breefer/node-data-store`: per-namespace get/set/delete/list JSON state stored atomically under `BREEFER_FILES_DIR/kv/`, with namespace/key validation and corrupt-store errors.
+- **6 new day-to-day workflow templates (15 total)**, all dry-run verified and runnable from Templates: `Morning Briefing` (Join Items → Compose Text → ntfy), `Lead Intake Cleanup` (Dedupe → Filter → Sort → Join → Compose, also covered by a manual-run server test), `JSON Webhook Cleanup` (Parse JSON → Split Out → Dedupe → Filter → Join → Compose), `Daily Backup Tracker` (Data Store read/write state), `API URL Builder`, and `Timesheet Rollup` (CSV → Dedupe → Aggregate → Sort → Join → Compose).
+- **Repository hygiene**: `.gitignore` now excludes local agent folders (`.commandcode/`, `.agents/`, `.claude/`, `.codex/`) so private working files are never staged again.
+- **Tests & docs**: unit tests for all six new nodes and packages, server integration coverage for the 33-node catalog and lead-cleanup template execution, regenerated `docs/node-catalog.md` (33 nodes), and updated README/UI guide counts and template descriptions. Web async query timeout raised to 15s so lazy-loaded views stay reliable during parallel workspace test runs.
+
 ## [0.7.0] - 2026-12-19
 
 ### Changed

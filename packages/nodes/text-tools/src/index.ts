@@ -816,9 +816,296 @@ export const csvNode: NodeDefinition = defineNode({
   },
 });
 
+function renderTemplateValue(value: unknown, scope: Record<string, unknown>): unknown {
+  if (typeof value === 'string') return interpolateTemplate(value, scope);
+  if (Array.isArray(value)) return value.map((item) => renderTemplateValue(item, scope));
+  if (value && typeof value === 'object') {
+    const output: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      output[key] = renderTemplateValue(entry, scope);
+    }
+    return output;
+  }
+  return value;
+}
+
+function parseQueryParameter(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+function stringifyQueryValue(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value);
+  }
+  if (value && typeof value === 'object') return JSON.stringify(value);
+  return '';
+}
+
+function searchParamsToObject(params: URLSearchParams): Record<string, string | string[]> {
+  const output: Record<string, string | string[]> = {};
+  for (const [key, value] of params.entries()) {
+    const existing = output[key];
+    if (existing === undefined) output[key] = value;
+    else if (Array.isArray(existing)) existing.push(value);
+    else output[key] = [existing, value];
+  }
+  return output;
+}
+
+function parseHttpUrl(raw: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch (err) {
+    throw new BeaconError({
+      code: 'INVALID_URL',
+      category: 'validation',
+      message: 'The provided URL is not valid.',
+      fixHint: 'Provide a complete URL with an http:// or https:// scheme.',
+      cause: err,
+    });
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new BeaconError({
+      code: 'UNSUPPORTED_URL_PROTOCOL',
+      category: 'validation',
+      message: `URL protocol "${parsed.protocol}" is not supported.`,
+      fixHint: 'Use an http:// or https:// URL.',
+    });
+  }
+  return parsed;
+}
+
+export const composeTextNode: NodeDefinition = defineNode({
+  id: 'breefer.composeText',
+  name: 'Compose Text',
+  version: '1.0.0',
+  category: 'Utility',
+  icon: 'type',
+  description: 'Renders a plain-text message or report from input using {{input.field}} templates.',
+  inputs: [{ name: 'main', type: 'json' }],
+  outputs: [
+    { name: 'main', type: 'json', description: 'Input with the rendered text in an output field.' },
+  ],
+  parameters: [
+    {
+      name: 'template',
+      label: 'Text Template',
+      type: 'textarea',
+      required: true,
+      defaultValue: 'Hello {{input.name}}',
+      ui: {
+        rows: 5,
+        supportsTemplates: true,
+        helpText:
+          'Use {{input.field}} placeholders. New lines are preserved; arrays and objects render as JSON.',
+      },
+    },
+    {
+      name: 'outputField',
+      label: 'Output Field',
+      type: 'string',
+      required: false,
+      defaultValue: 'message',
+    },
+    {
+      name: 'trim',
+      label: 'Trim Surrounding Whitespace',
+      type: 'boolean',
+      required: false,
+      defaultValue: true,
+    },
+  ],
+  credentials: [],
+  examples: [
+    {
+      name: 'Compose Status Message',
+      workflow: {
+        nodes: [
+          {
+            id: 'compose-1',
+            type: 'breefer.composeText',
+            name: 'Compose Message',
+            position: { x: 260, y: 120 },
+            parameters: {
+              template: 'Deployment {{input.status}}: {{input.service}}',
+              outputField: 'message',
+              trim: true,
+            },
+          },
+        ],
+        edges: [],
+      },
+    },
+  ],
+  async execute(context) {
+    const template =
+      typeof context.parameters['template'] === 'string' ? context.parameters['template'] : '';
+    const outputField =
+      typeof context.parameters['outputField'] === 'string' &&
+      context.parameters['outputField'].trim()
+        ? context.parameters['outputField'].trim()
+        : 'message';
+    const rendered = interpolateTemplate(template, { input: context.input });
+    const text = context.parameters['trim'] === false ? rendered : rendered.trim();
+    context.reportProgress(100, `Composed ${text.length} characters`);
+    return {
+      port: 'main',
+      data: { ...context.input, [outputField]: text, textLength: text.length },
+    };
+  },
+});
+
+export const urlToolsNode: NodeDefinition = defineNode({
+  id: 'breefer.urlTools',
+  name: 'URL Builder & Parser',
+  version: '1.0.0',
+  category: 'Utility',
+  icon: 'link',
+  description:
+    'Builds URLs with encoded query parameters or parses URL components and query values.',
+  inputs: [{ name: 'main', type: 'json' }],
+  outputs: [
+    {
+      name: 'main',
+      type: 'json',
+      description: 'Input with normalized URL, query, and component fields.',
+    },
+  ],
+  parameters: [
+    {
+      name: 'operation',
+      label: 'Operation',
+      type: 'select',
+      required: true,
+      defaultValue: 'build',
+      options: [
+        { label: 'Build URL from base + query', value: 'build' },
+        { label: 'Parse URL components', value: 'parse' },
+      ],
+    },
+    {
+      name: 'url',
+      label: 'URL (templates supported)',
+      type: 'string',
+      required: true,
+      defaultValue: 'https://example.com/search',
+      ui: {
+        supportsTemplates: true,
+        helpText: 'Base URL for build mode, or the full URL to inspect in parse mode.',
+      },
+    },
+    {
+      name: 'query',
+      label: 'Query Parameters (JSON object)',
+      type: 'json',
+      required: false,
+      defaultValue: {},
+      ui: {
+        rows: 4,
+        supportsTemplates: true,
+        helpText:
+          'Build mode only. Values are encoded automatically; array values add repeated parameters.',
+      },
+    },
+  ],
+  credentials: [],
+  examples: [
+    {
+      name: 'Build Search URL',
+      workflow: {
+        nodes: [
+          {
+            id: 'url-1',
+            type: 'breefer.urlTools',
+            name: 'Build Search URL',
+            position: { x: 260, y: 120 },
+            parameters: {
+              operation: 'build',
+              url: 'https://api.example.com/search',
+              query: { q: '{{input.query}}', page: '{{input.page}}' },
+            },
+          },
+        ],
+        edges: [],
+      },
+    },
+  ],
+  async execute(context) {
+    const operation = context.parameters['operation'] === 'parse' ? 'parse' : 'build';
+    const rawUrlTemplate =
+      typeof context.parameters['url'] === 'string' ? context.parameters['url'] : '';
+    const renderedUrl = interpolateTemplate(rawUrlTemplate, { input: context.input }).trim();
+    if (!renderedUrl) {
+      throw new BeaconError({
+        code: 'URL_REQUIRED',
+        category: 'validation',
+        message: 'A URL is required.',
+        fixHint: 'Provide a base URL (build) or a full URL to parse.',
+      });
+    }
+    const parsed = parseHttpUrl(renderedUrl);
+
+    if (operation === 'build') {
+      const renderedQuery = renderTemplateValue(parseQueryParameter(context.parameters['query']), {
+        input: context.input,
+      }) as Record<string, unknown>;
+      for (const [key, value] of Object.entries(renderedQuery)) {
+        if (!key.trim() || value === undefined || value === null) continue;
+        parsed.searchParams.delete(key);
+        if (Array.isArray(value)) {
+          for (const entry of value) {
+            if (entry === undefined || entry === null) continue;
+            parsed.searchParams.append(key, stringifyQueryValue(entry));
+          }
+        } else {
+          parsed.searchParams.set(key, stringifyQueryValue(value));
+        }
+      }
+    }
+
+    const href = parsed.toString();
+    context.reportProgress(100, `URL ${operation} complete`);
+    return {
+      port: 'main',
+      data: {
+        ...context.input,
+        operation,
+        url: href,
+        href,
+        origin: parsed.origin,
+        protocol: parsed.protocol.replace(/:$/, ''),
+        host: parsed.host,
+        hostname: parsed.hostname,
+        port: parsed.port,
+        pathname: parsed.pathname,
+        search: parsed.search,
+        query: searchParamsToObject(parsed.searchParams),
+        hash: parsed.hash,
+      },
+    };
+  },
+});
+
 export const textToolNodes: readonly NodeDefinition[] = [
   dateTimeNode,
   hashNode,
   regexExtractNode,
   csvNode,
+  composeTextNode,
+  urlToolsNode,
 ];

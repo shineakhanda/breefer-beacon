@@ -3,6 +3,10 @@ dist
 build
 coverage
 .env
+.commandcode/
+.agents/
+.claude/
+.codex/
 *.db
 *.db-shm
 *.db-wal

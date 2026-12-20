@@ -12,23 +12,24 @@ An open-source, self-hosted, node-based workflow automation platform with first-
 | `openrouter`        | `@breefer/provider-openrouter`        | OpenRouter API key (routes Claude, GPT, DeepSeek, Gemini, Llama)                |
 | `openai_compatible` | `@breefer/provider-openai-compatible` | Custom `baseUrl` + optional `apiKey` (Ollama, vLLM, LM Studio, LiteLLM, OpenAI) |
 
-## Included Nodes (27)
+## Included Nodes (33)
 
 - **Triggers**: `Manual Trigger`, `Webhook Trigger` (`POST/GET /api/webhooks/:workflowId`), `Schedule Trigger` (recurring interval runs via the built-in scheduler)
 - **HTTP/API**: `HTTP Request` (with SSRF private-IP protection)
 - **LLM**: `LLM Chat` (streaming, token/cost accounting, custom model override, server-side policy check)
 - **Logic/Flow**: `IF Condition` (`true`/`false` branch), `Switch Router` (`case1`/`case2`/`case3`/`default`), `For Each (Loop)` (`maxIterations` guard), `Merge Branches`, `Wait / Delay` (cancellable)
-- **Data Transform**: `JSON Transform`, `Edit Fields (Set)`, `Filter Items`, `Sort Items`, `Aggregate Items`, `Split Out`, `Date & Time`, `Regex Extract`, `CSV Parse / Generate`
+- **Data Transform**: `JSON Transform`, `Parse JSON` (Markdown fence stripping, strict/soft errors), `Edit Fields (Set)`, `Filter Items`, `Dedupe Items` (key fields, case-insensitive, first/last keep), `Sort Items`, `Aggregate Items`, `Join Items` (item templates and separators), `Split Out`, `Date & Time`, `Regex Extract`, `CSV Parse / Generate`
+- **Database**: `Data Store (JSON)` (get/set/delete/list keys in sandboxed `BREEFER_FILES_DIR/kv/<namespace>.json` namespaces for workflow state and deduplication)
 - **Messaging**: `Slack Message`, `Discord Webhook`, `Telegram Message`, `ntfy Publish` (all via write-only credentials where required)
 - **Files**: `Read File`, `Write File` (sandboxed to `BREEFER_FILES_DIR`, path traversal blocked)
-- **Utility**: `Hash & Encode` (SHA/HMAC/Base64/hex/URL/UUID), `Code (JS)` (timeout-bounded `node:vm` transform)
+- **Utility**: `Hash & Encode` (SHA/HMAC/Base64/hex/URL/UUID), `Compose Text` (plain-text report/message templates), `URL Builder & Parser` (encoded query params and URL components), `Code (JS)` (timeout-bounded `node:vm` transform)
 - **Custom**: create your own JavaScript nodes in the **Custom Nodes** tab (no restart or rebuild required)
 
 Open the **Node Library** screen to search and filter every built-in and custom node, inspect ports, parameter schemas, credentials, and examples, copy JSON/type definitions, and insert nodes straight into the active workflow. See the generated [Node Catalog](./docs/node-catalog.md) for full parameter tables.
 
 ## Key Capabilities
 
-- Node Library & data toolkit: searchable catalog screen with schema details and one-click insert, plus array/CSV/regex/date/crypto transformations and Slack, Discord, Telegram, and ntfy integrations
+- Node Library & data toolkit: searchable catalog screen with schema details and one-click insert, plus array/CSV/JSON/regex/date/crypto transformations, deduplication, text templating, URL tools, sandboxed JSON state storage, and Slack, Discord, Telegram, and ntfy integrations
 - Visual node canvas: drag-and-drop, zoom/pan, snap-to-grid, multi-port branching, minimap, undo/redo, copy/paste, `Ctrl+K` command palette
 - Execution engine: retries with exponential backoff, per-node timeouts, `AbortSignal` cancellation, deterministic `dry_run`, replay from any node
 - Workflow-as-code: YAML export & import (`/api/workflows/:id/export`, `/api/workflows/import`)
@@ -36,7 +37,7 @@ Open the **Node Library** screen to search and filter every built-in and custom 
 - Custom JavaScript nodes: define node IDs, ports, typed parameter forms, credential bindings, and async code in the UI or API; stored in SQLite and registered live without rebuilding
 - Scheduled workflows: `Schedule Trigger` nodes are executed automatically by the server scheduler (disable with `BREEFER_SCHEDULER_ENABLED=false`)
 - MCP control server: 32 tools plus `breefer://` resources for AI agents/clients, returning JSON text + `structuredContent`
-- Discover gallery: one-click workflow templates (9 runnable starters including CSV scorecards, API cleanup pipelines, and notification routing), plus a built-in MCP connect hub with copy-ready configs for Claude Desktop, Cursor, and Codex
+- Discover gallery: one-click workflow templates (15 runnable starters spanning day-to-day briefings, lead cleanup, timesheet rollups, JSON webhook cleanup, backup state tracking, CSV scorecards, API cleanup, and notification routing), plus a built-in MCP connect hub with copy-ready configs for Claude Desktop, Cursor, and Codex
 - Customizable UI studio: “Harbor Watch” — deep tidepool-ink dark theme with antique lamp-brass accents, mist-paper light theme, and muted field-atlas category pigments; self-hosted Inter + JetBrains Mono, compact 4px spacing system, six natural-pigment accent presets (Beacon brass, Sea glass, Heather, Clay, Harbor, Moss) plus a custom color picker, canvas patterns (dots/grid/blueprint/plain), node shape styles, density, text size, and reduced-motion toggle saved per browser
 - Navigation & dashboards: sidebar navigation with grouped sections, real-data Overview command center (primary KPIs, workspace signals, recent executions, spend/model mix, system health with memory meter, live workspace-readiness checklist, provider access bars), Provider & model management (including local Ollama/LM Studio/vLLM setup), Policy simulator, Run history inspector, Administration/backup-restore screen, and MCP server management screen
 - Keyboard-first command palette: `Ctrl/Cmd+K` opens a grouped, filterable palette (actions, navigation, node catalog) with arrow-key/Home/End navigation, `Enter` to run, `Esc` to close, and result counts
