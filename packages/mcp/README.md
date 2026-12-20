@@ -15,6 +15,6 @@ See [docs/guides/mcp-setup.md](../../docs/guides/mcp-setup.md) for copy-paste cl
 
 ## Output Format
 
-- All 30 tools return MCP `structuredContent` alongside a pretty-printed JSON `content` text block.
+- All 32 tools return MCP `structuredContent` alongside a pretty-printed JSON `content` text block.
 - Read-only `breefer://` resources are exposed through `resources/list`, `resources/templates/list`, and `resources/read` (for example `breefer://nodes`, `breefer://workflows`, `breefer://runs`, `breefer://model-policy`).
 - Include `breefer_import_n8n_workflow`, custom node CRUD/test tools, workflow versions/rollback, model policy updates, and run cancellation.

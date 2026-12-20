@@ -32,6 +32,15 @@ export interface NodePort {
   description?: string;
 }
 
+export interface NodeCatalogExample {
+  name: string;
+  description?: string;
+  workflow: {
+    nodes: Array<{ id: string; type: string; name: string } & Record<string, unknown>>;
+    edges: Array<Record<string, unknown>>;
+  };
+}
+
 export interface NodeCatalogItem {
   id: string;
   name: string;
@@ -43,6 +52,7 @@ export interface NodeCatalogItem {
   outputs: NodePort[];
   parameters: ParameterDefinition[];
   credentials: Array<{ type: string; required: boolean; description?: string }>;
+  examples?: NodeCatalogExample[];
   custom?: boolean;
 }
 
@@ -51,6 +61,9 @@ export interface ProviderModelItem {
   displayName: string;
   contextWindow: number;
   maxOutputTokens: number;
+  inputCostPer1MTokensUsd?: number;
+  outputCostPer1MTokensUsd?: number;
+  capabilities?: Record<string, boolean>;
   policy: {
     allowed: boolean;
     ruleId: string;
@@ -266,4 +279,105 @@ export interface N8nImportResponse {
     importedEdges: number;
     warnings: number;
   };
+}
+
+export interface PolicySimulationResult {
+  allowed: boolean;
+  ruleId: string;
+  reason: string;
+  usedDraft: boolean;
+  evaluated: {
+    provider: string;
+    model: string;
+    workflowId: string;
+    defaultAction: 'allow' | 'deny';
+    ruleCount: number;
+  };
+}
+
+export interface AdminSystemInfo {
+  status: string;
+  version: string;
+  timestamp: string;
+  startedAt: string | null;
+  uptimeSeconds: number;
+  runtime: { node: string; platform: string; arch: string; pid: number };
+  memory: {
+    rssBytes: number;
+    heapUsedBytes: number;
+    heapTotalBytes: number;
+    externalBytes: number;
+  };
+  host: {
+    totalMemoryBytes: number;
+    freeMemoryBytes: number;
+    loadAverage: number[];
+  };
+  storage: {
+    driver: string;
+    dbPath: string | null;
+    dbSizeBytes: number | null;
+    policyPath: string | null;
+    policySizeBytes: number | null;
+  };
+  scheduler: { enabled: boolean };
+  counts: {
+    workflows: number;
+    runs: number;
+    credentials: number;
+    customNodes: number;
+    nodes: number;
+    providers: number;
+    templates: number;
+  };
+  mcp: { entryPath: string | null; installed: boolean };
+}
+
+export interface McpServerInfo {
+  protocolVersion: string;
+  transport: string;
+  entryPath: string | null;
+  installed: boolean;
+  command: string;
+  apiUrl: string;
+  toolCount: number;
+  tools: Array<{ name: string; description: string }>;
+  resources: Array<{ uri: string; name: string; description: string; mimeType: string }>;
+  resourceTemplates: Array<{
+    uriTemplate: string;
+    name: string;
+    description: string;
+    mimeType: string;
+  }>;
+}
+
+export interface BackupSnapshot {
+  format: 'breefer.backup/v1';
+  exportedAt?: string;
+  workflows: WorkflowDefinition[];
+  customNodes: CustomNodeRecord[];
+  modelPolicy?: ModelPolicyConfig;
+}
+
+export interface RestoreResponse {
+  restored: { workflows: number; customNodes: number; policy: boolean };
+  warnings: string[];
+}
+
+export interface WorkflowTemplateStep {
+  id: string;
+  name: string;
+  type: string;
+}
+
+export interface WorkflowTemplateItem {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  icon: string;
+  tags: string[];
+  nodeCount: number;
+  edgeCount: number;
+  steps: WorkflowTemplateStep[];
 }

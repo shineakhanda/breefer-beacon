@@ -2,6 +2,61 @@
 
 All notable changes to Breefer Beacon will be documented in this file.
 
+## [0.5.0] - 2026-12-19
+
+### Added
+
+- **Node Library screen**: lazy-loaded catalog of every built-in and custom node with instant search, category chips with counts, and a detail pane showing ports, parameter schemas/defaults, required/optional flags, credential requirements, and examples. Supports keyboard shortcuts (`/` focus search, arrow keys browse, Enter inserts, Esc clears), copying node type/JSON, and inserting the selected node into the active workflow (creating a new workflow when none is active). Added to the sidebar with a live node-count badge and localized in English and Arabic (RTL).
+- **15 new built-in nodes** across four new packages:
+  - `@breefer/node-array-tools`: `Edit Fields (Set)`, `Filter Items` (all/any conditions, numeric/string/regex/in operators), `Sort Items`, `Aggregate Items` (group by, count, sum, avg, min, max, distinct, first/last, collect), `Split Out`.
+  - `@breefer/node-text-tools`: `Date & Time` (now/add/subtract/format with IANA time zones), `Hash & Encode` (SHA-256/512/1, HMAC-SHA256, Base64/hex/URL, UUID), `Regex Extract` (match/all/replace/test with named groups), `CSV Parse / Generate` (quoted fields and embedded newlines).
+  - `@breefer/node-notifications`: `Slack Message`, `Discord Webhook`, `Telegram Message`, `ntfy Publish`; added write-only credential types `slack_webhook`, `discord_webhook`, and `telegram_bot` with connection tests.
+  - `@breefer/node-file-tools`: `Read File` and `Write File` with UTF-8/Base64 encoding, size limits, append mode, and strict sandboxing inside `BREEFER_FILES_DIR` (absolute paths and traversal rejected).
+- **3 new runnable workflow templates** (9 total): `CSV Team Scorecard`, `Operator Alert → ntfy`, and `API Results Cleanup`; all are dry-run verified.
+- **Security**: notification webhook URLs remain SSRF-checked (with allowlist support), Telegram tokens are never logged or included in URLs/errors, and file nodes enforce root-confined paths.
+- **Tests**: unit suites for all four node packages (15 nodes), server integration coverage for the expanded catalog/credentials and real multi-step execution of the CSV scorecard template, and a web test covering Node Library search, filtering, and insert-into-workflow.
+- **Docs**: regenerated `docs/node-catalog.md` (27 nodes), updated README node list/capabilities, self-hosting env table (`BREEFER_FILES_DIR`), UI guide, and this changelog.
+
+### Changed
+
+- Built-in node count increased from 12 to 27; `NodeLibraryView` is lazy-loaded so the entry bundle stays within budget.
+- Discover template stat updated to reflect 27 built-in nodes; template gallery now includes data and messaging examples.
+
+## [0.4.0] - 2026-12-19
+
+### Added
+
+- Premium self-hosted interface refresh: charcoal dark theme by default with warm amber accents, full light theme, self-hosted Inter + JetBrains Mono, compact controls, 4px spacing scale, subtle borders, and a reusable design-token/component system with inline SVG icon set.
+- Global sidebar navigation with grouped Workspace / AI & Models / Platform sections, topbar with command palette, API status, language selector, theme and appearance controls, plus responsive slide-over sidebar for narrow screens.
+- Overview dashboard built from real backend data: workflow/run/credential/custom-node counts, sampled tokens and cost, recent executions, spend by workflow, model mix, system health, workspace readiness, and provider status.
+- Providers & models screen: provider/model catalog with access status, model allow/block actions backed by server policy, credential tests, and local OpenAI-compatible setup with Ollama/LM Studio/vLLM presets.
+- Model policy governance UI with a server-evaluated policy simulator (`POST /api/policies/models/simulate`) that can evaluate unsaved drafts, workflow-scoped rules, and paginated audit logs.
+- Execution history inspector: server-side status/workflow filters and pagination, sticky run inspector, node timeline with input/output inspection, replay from node, and cancellation for active runs.
+- Administration screen: runtime/memory/SQLite/scheduler health (`GET /api/admin/system`), MCP metadata (`GET /api/admin/mcp`), portable JSON backup (`GET /api/admin/backup`) and merge-style restore (`POST /api/admin/restore`) without exposing credentials.
+- MCP server management screen with entry status, tool/resource lists, and copy/download-ready client configs for Claude Desktop, Cursor, and Codex.
+- Editor debugger improvements: live per-node running/completed/failed states from SSE events, branch labels on conditional edges, and cancel active run button.
+- Single-process production hosting: the API server serves the built web UI when `BREEFER_WEB_DIST` exists, enabling plain Node/systemd deployments on one port; added `deploy/breefer-beacon.service` tuned for 512 MB–1 GB VPS hosts.
+- Performance budget gate: `pnpm budget` checks entry/total JS/CSS gzip sizes, self-hosted font weight, total asset size, and rejects CDN/telemetry references; CI runs it after `pnpm build`.
+
+### Changed
+
+- Lazy-loaded non-default screens and the Appearance modal to keep the initial bundle small; default theme is now dark charcoal.
+- Cloud has no involvement: still zero Vercel/Supabase/external DB dependencies; same-origin API requests are now allowed by the CSRF check for single-port hosting.
+- Documentation: expanded self-hosting guide with systemd steps and backup/restore details; refreshed UI customization and operations guide; README updated.
+
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- Full UI redesign: warm ink/parchment light theme and deep-navy dark theme, beacon brand mark, pill navigation, live API status indicator, improved canvas nodes with category accents and SVG icons, animated edge markers with wider hit targets, redesigned sidebar, inspector, modals, tables, and execution drawer.
+- Appearance & layout studio: six accent presets, canvas patterns (dots/grid/blueprint/plain), node shape styles (rounded/soft/sharp), cozy/compact density, three text sizes, and a reduced-motion toggle — persisted per browser via `localStorage`.
+- Discover tab: one-click workflow template gallery (`GET /api/templates`, `POST /api/templates/:id/create`) with six starter templates, plus an MCP connect hub with copy-ready configs for Claude Desktop, Cursor/Antigravity, and Codex CLI.
+- Canvas improvements: drag-and-drop nodes from the palette onto the canvas, fit-to-view, auto-arrange graph layout, minimap toggle, zoom percentage readout, collapsible/searchable palette categories, and workflow search.
+- New MCP tools `breefer_list_templates` and `breefer_create_workflow_from_template` (32 total).
+- Inspector timeout control for node execution budgets.
+- UI polish: drag directly from an output port to a target input port with a live connecting curve, clickable minimap with viewport rectangle, custom accent color picker with derived hover/subtle/contrast colors, live preview follows the selected canvas pattern, Escape closes modals, selected-edge delete hint, and localized labels throughout.
+- Documentation: explicit local-first guarantee (no Vercel, Supabase, or cloud database dependencies).
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

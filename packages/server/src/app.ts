@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { freemem, loadavg, totalmem } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import YAML from 'yaml';
 import { z } from 'zod';
 import {
@@ -9,6 +12,7 @@ import {
   toBeaconError,
   type ExecutionStatus,
   type Logger,
+  type ModelPolicyConfig,
   type WorkflowDefinition,
   type WorkflowRepository,
   type RunRepository,
@@ -17,6 +21,12 @@ import {
   type AuditLogRepository,
   type JobQueue,
 } from '@breefer/core';
+import {
+  MCP_PROTOCOL_VERSION,
+  MCP_RESOURCES,
+  MCP_RESOURCE_TEMPLATES,
+  MCP_TOOLS,
+} from '@breefer/mcp/server';
 import {
   evaluateModelPolicy,
   type ExecutionEvent,
@@ -33,6 +43,7 @@ import { buildCustomNodeDefinition } from './custom-nodes/definition.js';
 import type { CustomNodeRepository } from './custom-nodes/store.js';
 import type { CustomNodeSpec } from './custom-nodes/types.js';
 import { convertN8nWorkflow, looksLikeN8nWorkflow } from './import/n8n.js';
+import { findTemplate, WORKFLOW_TEMPLATES } from './templates.js';
 
 const WorkflowNodeSchema = z.object({
   id: z.string().min(1),
@@ -103,6 +114,27 @@ const UpdatePolicyBodySchema = z.object({
   version: z.number().int().min(1).default(1),
   defaultAction: z.enum(['allow', 'deny']),
   rules: z.array(PolicyRuleSchema),
+});
+
+const SimulatePolicyBodySchema = z.object({
+  provider: z.string().min(1).max(120),
+  model: z.string().min(1).max(200),
+  workflowId: z.string().max(120).default('*'),
+  policy: UpdatePolicyBodySchema.optional(),
+});
+
+const BackupWorkflowSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(200),
+  description: z.string().max(2000).default(''),
+  nodes: z.array(WorkflowNodeSchema),
+  edges: z.array(WorkflowEdgeSchema),
+  settings: z
+    .object({
+      maxExecutionTimeMs: z.number().int().min(100).optional(),
+      errorWorkflowId: z.string().optional(),
+    })
+    .default({}),
 });
 
 const NodePortSchema = z.object({
@@ -190,6 +222,14 @@ const TestCustomNodeBodySchema = z.object({
   parameters: z.record(z.unknown()).default({}),
 });
 
+const BackupSnapshotSchema = z.object({
+  format: z.literal('breefer.backup/v1'),
+  exportedAt: z.string().optional(),
+  workflows: z.array(BackupWorkflowSchema).default([]),
+  customNodes: z.array(CustomNodeSpecSchema).default([]),
+  modelPolicy: UpdatePolicyBodySchema.optional(),
+});
+
 function parseImportSource(rawBody: unknown): { source: unknown; name?: string } {
   let source: unknown = rawBody;
   let name: string | undefined;
@@ -254,6 +294,15 @@ function statusCodeForBeaconError(err: BeaconError): number {
   }
 }
 
+export interface ServerSystemInfo {
+  dbPath?: string;
+  policyPath?: string;
+  webDistDir?: string;
+  mcpEntryPath?: string;
+  startedAt?: string;
+  schedulerEnabled?: boolean;
+}
+
 export interface ServerAppDeps {
   workflowRepository: WorkflowRepository;
   runRepository: RunRepository;
@@ -269,6 +318,17 @@ export interface ServerAppDeps {
   logger: Logger;
   corsOrigin?: string;
   maxNodesPerWorkflow?: number;
+  systemInfo?: ServerSystemInfo;
+}
+
+function safeFileSize(filePath: string | undefined): number | null {
+  if (!filePath) return null;
+  try {
+    const stats = statSync(filePath);
+    return stats.isFile() ? stats.size : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function createServerApp(deps: ServerAppDeps): Promise<FastifyInstance> {
@@ -294,7 +354,9 @@ export async function createServerApp(deps: ServerAppDeps): Promise<FastifyInsta
       return;
     }
     const origin = request.headers.origin;
-    if (origin && origin !== corsOrigin && origin !== 'null') {
+    const host = request.headers.host;
+    const sameOrigin = host ? [`http://${host}`, `https://${host}`] : [];
+    if (origin && origin !== corsOrigin && origin !== 'null' && !sameOrigin.includes(origin)) {
       return reply.code(403).send({
         code: 'CSRF_ORIGIN_MISMATCH',
         category: 'auth',
@@ -442,6 +504,58 @@ export async function createServerApp(deps: ServerAppDeps): Promise<FastifyInsta
   app.get('/api/catalog/credentials', async () => ({
     items: deps.credentialRegistry.list(),
   }));
+
+  // Workflow templates gallery
+  app.get('/api/templates', async () => ({
+    items: WORKFLOW_TEMPLATES.map((template) => ({
+      id: template.id,
+      name: template.name,
+      description: template.description,
+      category: template.category,
+      icon: template.icon,
+      tags: template.tags,
+      nodeCount: template.nodes.length,
+      edgeCount: template.edges.length,
+      steps: template.nodes.map((n) => ({ id: n.id, name: n.name, type: n.type })),
+    })),
+  }));
+
+  app.post('/api/templates/:id/create', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const template = findTemplate(id);
+    if (!template) {
+      return reply.code(404).send({
+        code: 'TEMPLATE_NOT_FOUND',
+        category: 'not_found',
+        message: `Workflow template "${id}" was not found.`,
+        fixHint: 'Refresh the Discover templates gallery and pick an available template.',
+      });
+    }
+    const now = new Date().toISOString();
+    const saved = await deps.workflowRepository.save(
+      {
+        id: randomUUID(),
+        name: template.name,
+        description: template.description,
+        version: 1,
+        nodes: structuredClone(template.nodes),
+        edges: structuredClone(template.edges),
+        settings: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+      `Created from template: ${template.name}`,
+    );
+    await deps.auditLogRepository.append({
+      id: randomUUID(),
+      eventType: 'workflow_saved',
+      actor: 'api',
+      workflowId: saved.id,
+      details: { templateId: template.id, name: saved.name },
+      timestamp: new Date().toISOString(),
+    });
+    return reply.code(201).send(saved);
+  });
 
   // Workflows CRUD + Versions + YAML
   app.get('/api/workflows', async (request) => {
@@ -1304,10 +1418,310 @@ export async function createServerApp(deps: ServerAppDeps): Promise<FastifyInsta
     return policy;
   });
 
+  app.post('/api/policies/models/simulate', async (request) => {
+    const body = SimulatePolicyBodySchema.parse(request.body ?? {});
+    const policy = (body.policy ?? (await deps.policyRepository.getPolicy())) as ModelPolicyConfig;
+    const evaluation = evaluateModelPolicy(policy, {
+      provider: body.provider,
+      model: body.model,
+      workflowId: body.workflowId || '*',
+    });
+    return {
+      ...evaluation,
+      usedDraft: body.policy !== undefined,
+      evaluated: {
+        provider: body.provider,
+        model: body.model,
+        workflowId: body.workflowId || '*',
+        defaultAction: policy.defaultAction,
+        ruleCount: policy.rules.length,
+      },
+    };
+  });
+
   app.get('/api/audit-logs', async (request) => {
     const pagination = parsePagination(request.query as Record<string, unknown>);
     return deps.auditLogRepository.list(pagination);
   });
+
+  // Administration: system health, MCP metadata, backup & restore
+  app.get('/api/admin/system', async () => {
+    const memory = process.memoryUsage();
+    const [workflowPage, runPage, credentialPage, customNodes] = await Promise.all([
+      deps.workflowRepository.list({ limit: 1, offset: 0 }),
+      deps.runRepository.list({ limit: 1, offset: 0 }),
+      deps.secretStore.listCredentials({ limit: 1, offset: 0 }),
+      deps.customNodeRepository.list(),
+    ]);
+    const dbPath = deps.systemInfo?.dbPath;
+    const mcpEntryPath = deps.systemInfo?.mcpEntryPath;
+    const schedulerEnabled =
+      deps.systemInfo?.schedulerEnabled ?? process.env['BREEFER_SCHEDULER_ENABLED'] !== 'false';
+
+    return {
+      status: 'ok',
+      version: '0.1.0',
+      timestamp: new Date().toISOString(),
+      startedAt: deps.systemInfo?.startedAt ?? null,
+      uptimeSeconds: Math.round(process.uptime()),
+      runtime: {
+        node: process.version,
+        platform: process.platform,
+        arch: process.arch,
+        pid: process.pid,
+      },
+      memory: {
+        rssBytes: memory.rss,
+        heapUsedBytes: memory.heapUsed,
+        heapTotalBytes: memory.heapTotal,
+        externalBytes: memory.external,
+      },
+      host: {
+        totalMemoryBytes: totalmem(),
+        freeMemoryBytes: freemem(),
+        loadAverage: loadavg(),
+      },
+      storage: {
+        driver: 'sqlite',
+        dbPath: dbPath ?? null,
+        dbSizeBytes: safeFileSize(dbPath),
+        policyPath: deps.systemInfo?.policyPath ?? null,
+        policySizeBytes: safeFileSize(deps.systemInfo?.policyPath),
+      },
+      scheduler: {
+        enabled: schedulerEnabled,
+      },
+      counts: {
+        workflows: workflowPage.total,
+        runs: runPage.total,
+        credentials: credentialPage.total,
+        customNodes: customNodes.length,
+        nodes: deps.nodeRegistry.list().length,
+        providers: deps.providerRegistry.list().length,
+        templates: WORKFLOW_TEMPLATES.length,
+      },
+      mcp: {
+        entryPath: mcpEntryPath ?? null,
+        installed: mcpEntryPath ? existsSync(mcpEntryPath) : false,
+      },
+    };
+  });
+
+  app.get('/api/admin/mcp', async () => {
+    const mcpEntryPath = deps.systemInfo?.mcpEntryPath ?? null;
+    const apiUrl =
+      process.env['BREEFER_API_URL'] ?? `http://localhost:${process.env['PORT'] ?? 4000}`;
+    return {
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      transport: 'stdio',
+      entryPath: mcpEntryPath,
+      installed: mcpEntryPath ? existsSync(mcpEntryPath) : false,
+      command: 'node',
+      apiUrl,
+      toolCount: MCP_TOOLS.length,
+      tools: MCP_TOOLS.map((tool) => ({ name: tool.name, description: tool.description })),
+      resources: MCP_RESOURCES,
+      resourceTemplates: MCP_RESOURCE_TEMPLATES,
+    };
+  });
+
+  const listAllWorkflows = async (): Promise<WorkflowDefinition[]> => {
+    const workflows: WorkflowDefinition[] = [];
+    let offset = 0;
+    const limit = 100;
+    let total = Number.POSITIVE_INFINITY;
+    while (offset < total) {
+      const page = await deps.workflowRepository.list({ limit, offset });
+      workflows.push(...page.items);
+      total = page.total;
+      if (page.items.length === 0) break;
+      offset += limit;
+    }
+    return workflows;
+  };
+
+  app.get('/api/admin/backup', async (_request, reply) => {
+    const workflows = await listAllWorkflows();
+    const customNodes = await deps.customNodeRepository.list();
+    const modelPolicy = await deps.policyRepository.getPolicy();
+    const exportedAt = new Date().toISOString();
+    const snapshot = {
+      format: 'breefer.backup/v1' as const,
+      exportedAt,
+      workflows,
+      customNodes,
+      modelPolicy,
+    };
+
+    await deps.auditLogRepository.append({
+      id: randomUUID(),
+      eventType: 'backup_exported',
+      actor: 'api',
+      details: {
+        workflowCount: workflows.length,
+        customNodeCount: customNodes.length,
+        policyRuleCount: modelPolicy.rules.length,
+      },
+      timestamp: exportedAt,
+    });
+
+    const fileStamp = exportedAt.replace(/[:.]/g, '-');
+    return reply
+      .header('Content-Type', 'application/json; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename="breefer-backup-${fileStamp}.json"`)
+      .send(JSON.stringify(snapshot, null, 2));
+  });
+
+  app.post('/api/admin/restore', { bodyLimit: 10 * 1024 * 1024 }, async (request) => {
+    const rawBody = request.body as Record<string, unknown> | null;
+    const candidate =
+      rawBody && typeof rawBody === 'object' && 'backup' in rawBody ? rawBody['backup'] : rawBody;
+    const parsed = BackupSnapshotSchema.parse(candidate);
+    const now = new Date().toISOString();
+    const warnings: string[] = [];
+
+    let restoredWorkflows = 0;
+    for (const workflow of parsed.workflows) {
+      const existing = await deps.workflowRepository.getById(workflow.id);
+      await deps.workflowRepository.save(
+        {
+          id: workflow.id,
+          name: workflow.name,
+          description: workflow.description,
+          version: existing?.version ?? 1,
+          nodes: workflow.nodes as WorkflowDefinition['nodes'],
+          edges: workflow.edges,
+          settings: workflow.settings as WorkflowDefinition['settings'],
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        },
+        'Restored from backup',
+      );
+      restoredWorkflows += 1;
+    }
+
+    let restoredCustomNodes = 0;
+    for (const rawSpec of parsed.customNodes) {
+      const spec = rawSpec as unknown as CustomNodeSpec;
+      const existing = await deps.customNodeRepository.getById(spec.id);
+      try {
+        const definition = buildCustomNodeDefinition({
+          ...spec,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        });
+        deps.nodeRegistry.replace(definition);
+        await deps.customNodeRepository.save(spec, existing?.createdAt);
+        restoredCustomNodes += 1;
+      } catch (err) {
+        warnings.push(
+          `Skipped custom node "${spec.id}": ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    let restoredPolicy = false;
+    if (parsed.modelPolicy) {
+      const policy: ModelPolicyConfig = {
+        version: parsed.modelPolicy.version,
+        defaultAction: parsed.modelPolicy.defaultAction,
+        rules: parsed.modelPolicy.rules.map((rule) => ({
+          id: rule.id,
+          effect: rule.effect,
+          provider: rule.provider,
+          model: rule.model,
+          reason: rule.reason,
+          ...(rule.workflowId ? { workflowId: rule.workflowId } : {}),
+        })),
+      };
+      await deps.policyRepository.savePolicy(policy);
+      restoredPolicy = true;
+    }
+
+    await deps.auditLogRepository.append({
+      id: randomUUID(),
+      eventType: 'backup_restored',
+      actor: 'api',
+      details: {
+        workflowCount: restoredWorkflows,
+        customNodeCount: restoredCustomNodes,
+        policyRestored: restoredPolicy,
+        warningCount: warnings.length,
+      },
+      timestamp: now,
+    });
+
+    return {
+      restored: {
+        workflows: restoredWorkflows,
+        customNodes: restoredCustomNodes,
+        policy: restoredPolicy,
+      },
+      warnings,
+    };
+  });
+
+  // Optional single-process production hosting for the built web UI (Node + systemd)
+  const webDistDir = deps.systemInfo?.webDistDir;
+  if (webDistDir) {
+    const webRoot = resolve(webDistDir);
+    const indexFile = join(webRoot, 'index.html');
+    if (existsSync(indexFile)) {
+      const indexHtml = readFileSync(indexFile);
+      const mimeTypes: Record<string, string> = {
+        '.html': 'text/html; charset=utf-8',
+        '.js': 'text/javascript; charset=utf-8',
+        '.mjs': 'text/javascript; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+        '.json': 'application/json; charset=utf-8',
+        '.svg': 'image/svg+xml',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.ico': 'image/x-icon',
+        '.woff': 'font/woff',
+        '.woff2': 'font/woff2',
+        '.map': 'application/json; charset=utf-8',
+      };
+      const sendIndex = (reply: FastifyReply) =>
+        reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(indexHtml);
+
+      app.get('/', async (_request, reply) => sendIndex(reply));
+      app.get('/*', async (request, reply) => {
+        const rawPath = request.url.split('?')[0] ?? '/';
+        if (rawPath === '/api' || rawPath.startsWith('/api/')) {
+          return reply.code(404).send({
+            code: 'ROUTE_NOT_FOUND',
+            category: 'not_found',
+            message: `API route "${rawPath}" was not found.`,
+            fixHint: 'Check the HTTP method and path against the API documentation.',
+          });
+        }
+        let decoded: string;
+        try {
+          decoded = decodeURIComponent(rawPath);
+        } catch {
+          return reply.code(400).send({ error: 'Malformed URL encoding' });
+        }
+        const candidate = resolve(webRoot, `.${decoded}`);
+        if (candidate !== webRoot && !candidate.startsWith(`${webRoot}${sep}`)) {
+          return reply.code(404).send({ error: 'Not found' });
+        }
+        if (existsSync(candidate) && statSync(candidate).isFile()) {
+          const extension = extname(candidate).toLowerCase();
+          const cacheControl = decoded.startsWith('/assets/')
+            ? 'public, max-age=31536000, immutable'
+            : 'no-cache';
+          return reply
+            .header('Cache-Control', cacheControl)
+            .type(mimeTypes[extension] ?? 'application/octet-stream')
+            .send(readFileSync(candidate));
+        }
+        if (!extname(decoded)) return sendIndex(reply);
+        return reply.code(404).send({ error: 'Not found' });
+      });
+    }
+  }
 
   return app;
 }

@@ -179,7 +179,9 @@ export interface AuditLogEntry {
     | 'workflow_imported'
     | 'custom_node_created'
     | 'custom_node_updated'
-    | 'custom_node_deleted';
+    | 'custom_node_deleted'
+    | 'backup_exported'
+    | 'backup_restored';
   actor: string;
   workflowId?: string;
   resourceId?: string;

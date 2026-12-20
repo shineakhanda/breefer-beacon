@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createLogger } from '@breefer/core';
 import { InMemoryJobQueue, MetricsCollector } from '@breefer/engine';
 import { createGeminiProvider } from '@breefer/provider-gemini';
-import { createServerApp } from '../app.js';
+import { createServerApp, type ServerSystemInfo } from '../app.js';
 import { createDefaultRegistries } from '../bootstrap.js';
 import { YamlPolicyRepository } from '../policy/yaml-policy.js';
 import { EnvelopeSecretStore } from '../security/secret-store.js';
@@ -27,9 +27,27 @@ afterEach(() => {
   }
 });
 
-async function setupTestServer() {
+async function setupTestServer(options: { webDist?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'breefer-test-'));
   tempDirs.push(dir);
+
+  let systemInfo: ServerSystemInfo | undefined;
+  if (options.webDist) {
+    const distDir = join(dir, 'dist');
+    mkdirSync(join(distDir, 'assets'), { recursive: true });
+    writeFileSync(
+      join(distDir, 'index.html'),
+      '<!doctype html><html><body><div id="root"></div></body></html>',
+    );
+    writeFileSync(join(distDir, 'assets', 'app.js'), 'console.log("breefer");');
+    systemInfo = {
+      webDistDir: distDir,
+      dbPath: ':memory:',
+      policyPath: join(dir, 'model-policy.yaml'),
+      schedulerEnabled: false,
+      startedAt: new Date().toISOString(),
+    };
+  }
 
   const storage = new SqliteStorage(':memory:');
   const workflowRepository = new SqliteWorkflowRepository(storage.db);
@@ -69,6 +87,7 @@ async function setupTestServer() {
     jobQueue,
     metrics,
     logger: createLogger({ service: 'server-test' }, { sink: () => {} }),
+    ...(systemInfo ? { systemInfo } : {}),
     ...registries,
   });
 
@@ -446,6 +465,334 @@ describe('@breefer/server integration', () => {
     });
     expect(yamlRes.statusCode).toBe(201);
     expect(yamlRes.json().name).toBe('n8n Demo Flow');
+
+    await app.close();
+    storage.close();
+  });
+
+  it('lists workflow templates and creates a runnable workflow from one', async () => {
+    const { app, storage } = await setupTestServer();
+
+    const listRes = await app.inject({ method: 'GET', url: '/api/templates' });
+    expect(listRes.statusCode).toBe(200);
+    const templates = listRes.json().items as Array<{ id: string; nodeCount: number }>;
+    expect(templates.length).toBeGreaterThanOrEqual(5);
+    expect(templates.some((t) => t.id === 'ai-daily-digest')).toBe(true);
+
+    for (const template of templates) {
+      const createRes = await app.inject({
+        method: 'POST',
+        url: `/api/templates/${template.id}/create`,
+        payload: {},
+      });
+      expect(createRes.statusCode).toBe(201);
+      const wf = createRes.json<{ id: string; nodes: unknown[] }>();
+      expect(wf.nodes.length).toBe(template.nodeCount);
+
+      const dryRes = await app.inject({
+        method: 'POST',
+        url: `/api/workflows/${wf.id}/run`,
+        payload: { mode: 'dry_run', waitForCompletion: true },
+      });
+      expect(dryRes.statusCode).toBe(200);
+      expect(dryRes.json().status).toBe('dry_run');
+    }
+
+    const missingRes = await app.inject({
+      method: 'POST',
+      url: '/api/templates/does-not-exist/create',
+      payload: {},
+    });
+    expect(missingRes.statusCode).toBe(404);
+
+    await app.close();
+    storage.close();
+  });
+
+  it('evaluates saved and draft model policies through the server simulator', async () => {
+    const { app, storage } = await setupTestServer();
+
+    const putRes = await app.inject({
+      method: 'PUT',
+      url: '/api/policies/models',
+      payload: {
+        version: 1,
+        defaultAction: 'allow',
+        rules: [
+          {
+            id: 'deny-legacy',
+            effect: 'deny',
+            provider: 'gemini',
+            model: 'gemini-1.0-pro',
+            reason: 'Legacy model disabled',
+          },
+        ],
+      },
+    });
+    expect(putRes.statusCode).toBe(200);
+
+    const denied = await app.inject({
+      method: 'POST',
+      url: '/api/policies/models/simulate',
+      payload: { provider: 'gemini', model: 'gemini-1.0-pro' },
+    });
+    expect(denied.statusCode).toBe(200);
+    expect(denied.json()).toMatchObject({
+      allowed: false,
+      ruleId: 'deny-legacy',
+      usedDraft: false,
+    });
+
+    const allowed = await app.inject({
+      method: 'POST',
+      url: '/api/policies/models/simulate',
+      payload: { provider: 'gemini', model: 'gemini-2.5-flash' },
+    });
+    expect(allowed.json()).toMatchObject({ allowed: true, ruleId: 'default-action' });
+
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/api/policies/models/simulate',
+      payload: {
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        policy: { version: 2, defaultAction: 'deny', rules: [] },
+      },
+    });
+    expect(draft.json()).toMatchObject({
+      allowed: false,
+      ruleId: 'default-action',
+      usedDraft: true,
+    });
+
+    await app.close();
+    storage.close();
+  });
+
+  it('reports admin system and MCP metadata and supports backup/restore without leaking secrets', async () => {
+    const { app, storage } = await setupTestServer();
+
+    const systemRes = await app.inject({ method: 'GET', url: '/api/admin/system' });
+    expect(systemRes.statusCode).toBe(200);
+    const system = systemRes.json();
+    expect(system.status).toBe('ok');
+    expect(system.runtime.node).toBeTruthy();
+    expect(typeof system.memory.rssBytes).toBe('number');
+    expect(typeof system.counts.workflows).toBe('number');
+
+    const mcpRes = await app.inject({ method: 'GET', url: '/api/admin/mcp' });
+    expect(mcpRes.statusCode).toBe(200);
+    const mcp = mcpRes.json();
+    expect(mcp.protocolVersion).toBeTruthy();
+    expect(mcp.toolCount).toBeGreaterThanOrEqual(32);
+    expect(mcp.tools.length).toBe(mcp.toolCount);
+    expect(mcp.resources.length).toBeGreaterThanOrEqual(7);
+
+    const workflowRes = await app.inject({
+      method: 'POST',
+      url: '/api/workflows',
+      payload: {
+        name: 'Backup Flow',
+        description: 'Backup test',
+        nodes: [
+          {
+            id: 'trigger-1',
+            type: 'breefer.manualTrigger',
+            name: 'Start',
+            position: { x: 0, y: 0 },
+            parameters: {},
+          },
+        ],
+        edges: [],
+        settings: {},
+      },
+    });
+    expect(workflowRes.statusCode).toBe(201);
+    const workflowId = workflowRes.json<{ id: string }>().id;
+
+    const nodeRes = await app.inject({
+      method: 'POST',
+      url: '/api/custom-nodes',
+      payload: {
+        id: 'custom.backupEcho',
+        name: 'Backup Echo',
+        description: 'Returns input with a marker',
+        category: 'Custom',
+        icon: 'puzzle',
+        inputs: [{ name: 'main', type: 'json' }],
+        outputs: [{ name: 'main', type: 'json' }],
+        parameters: [],
+        credentialTypes: [],
+        code: 'return { ...input, restored: true };',
+        timeoutMs: 1000,
+      },
+    });
+    expect(nodeRes.statusCode).toBe(201);
+
+    const credentialRes = await app.inject({
+      method: 'POST',
+      url: '/api/credentials',
+      payload: {
+        name: 'Backup Secret',
+        type: 'gemini_api_key',
+        data: { apiKey: 'AIzaSuperSecretBackupValue9999' },
+      },
+    });
+    expect(credentialRes.statusCode).toBe(201);
+
+    const backupRes = await app.inject({ method: 'GET', url: '/api/admin/backup' });
+    expect(backupRes.statusCode).toBe(200);
+    expect(backupRes.body).not.toContain('AIzaSuperSecretBackupValue9999');
+    const snapshot = backupRes.json<{
+      format: string;
+      workflows: Array<{ id: string }>;
+      customNodes: Array<{ id: string }>;
+      modelPolicy?: unknown;
+    }>();
+    expect(snapshot.format).toBe('breefer.backup/v1');
+    expect(snapshot.workflows.some((wf) => wf.id === workflowId)).toBe(true);
+    expect(snapshot.customNodes.some((node) => node.id === 'custom.backupEcho')).toBe(true);
+    expect(snapshot.modelPolicy).toBeTruthy();
+
+    const restoreRes = await app.inject({
+      method: 'POST',
+      url: '/api/admin/restore',
+      payload: { backup: snapshot },
+    });
+    expect(restoreRes.statusCode).toBe(200);
+    const restored = restoreRes.json<{
+      restored: { workflows: number; customNodes: number; policy: boolean };
+      warnings: string[];
+    }>();
+    expect(restored.restored.workflows).toBeGreaterThanOrEqual(1);
+    expect(restored.restored.customNodes).toBeGreaterThanOrEqual(1);
+    expect(restored.restored.policy).toBe(true);
+    expect(restored.warnings).toEqual([]);
+
+    const restoredWorkflow = await app.inject({
+      method: 'GET',
+      url: `/api/workflows/${workflowId}`,
+    });
+    expect(restoredWorkflow.statusCode).toBe(200);
+    expect(restoredWorkflow.json().name).toBe('Backup Flow');
+
+    const restoredNode = await app.inject({
+      method: 'GET',
+      url: '/api/custom-nodes/custom.backupEcho',
+    });
+    expect(restoredNode.statusCode).toBe(200);
+
+    const auditRes = await app.inject({ method: 'GET', url: '/api/audit-logs?limit=50&offset=0' });
+    const events = auditRes.json<{ items: Array<{ eventType: string }> }>().items;
+    expect(events.some((entry) => entry.eventType === 'backup_exported')).toBe(true);
+    expect(events.some((entry) => entry.eventType === 'backup_restored')).toBe(true);
+
+    await app.close();
+    storage.close();
+  });
+
+  it('serves the built web UI and SPA fallback from the API server for single-process hosting', async () => {
+    const { app, storage } = await setupTestServer({ webDist: true });
+
+    const indexRes = await app.inject({ method: 'GET', url: '/' });
+    expect(indexRes.statusCode).toBe(200);
+    expect(indexRes.headers['content-type']).toContain('text/html');
+    expect(indexRes.body).toContain('<div id="root"></div>');
+
+    const assetRes = await app.inject({ method: 'GET', url: '/assets/app.js' });
+    expect(assetRes.statusCode).toBe(200);
+    expect(assetRes.headers['content-type']).toContain('text/javascript');
+    expect(assetRes.headers['cache-control']).toContain('immutable');
+
+    const spaRes = await app.inject({ method: 'GET', url: '/admin/system' });
+    expect(spaRes.statusCode).toBe(200);
+    expect(spaRes.body).toContain('<div id="root"></div>');
+
+    const apiMiss = await app.inject({ method: 'GET', url: '/api/not-a-real-route' });
+    expect(apiMiss.statusCode).toBe(404);
+    expect(apiMiss.json().code).toBe('ROUTE_NOT_FOUND');
+
+    const missingAsset = await app.inject({ method: 'GET', url: '/assets/missing.js' });
+    expect(missingAsset.statusCode).toBe(404);
+
+    await app.close();
+    storage.close();
+  });
+
+  it('registers the expanded node library and executes multi-step data templates', async () => {
+    const { app, storage } = await setupTestServer();
+
+    const catalogRes = await app.inject({ method: 'GET', url: '/api/catalog/nodes' });
+    expect(catalogRes.statusCode).toBe(200);
+    const catalog = catalogRes.json<{ items: Array<{ id: string; examples?: unknown[] }> }>().items;
+    const ids = new Set(catalog.map((item) => item.id));
+    for (const id of [
+      'breefer.editFields',
+      'breefer.filterItems',
+      'breefer.sortItems',
+      'breefer.aggregateItems',
+      'breefer.splitOut',
+      'breefer.dateTime',
+      'breefer.hash',
+      'breefer.regex',
+      'breefer.csv',
+      'breefer.slackMessage',
+      'breefer.discordWebhook',
+      'breefer.telegramSend',
+      'breefer.ntfyPublish',
+      'breefer.fileRead',
+      'breefer.fileWrite',
+    ]) {
+      expect(ids.has(id)).toBe(true);
+    }
+    expect(catalog.length).toBe(27);
+    expect(catalog.every((item) => Array.isArray(item.examples) && item.examples.length > 0)).toBe(
+      true,
+    );
+
+    const credsRes = await app.inject({ method: 'GET', url: '/api/catalog/credentials' });
+    expect(credsRes.statusCode).toBe(200);
+    const credTypes = new Set(
+      credsRes.json<{ items: Array<{ type: string }> }>().items.map((item) => item.type),
+    );
+    expect(credTypes.has('slack_webhook')).toBe(true);
+    expect(credTypes.has('discord_webhook')).toBe(true);
+    expect(credTypes.has('telegram_bot')).toBe(true);
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/templates/csv-team-scorecard/create',
+      payload: {},
+    });
+    expect(createRes.statusCode).toBe(201);
+    const workflow = createRes.json<{ id: string }>();
+    const runRes = await app.inject({
+      method: 'POST',
+      url: `/api/workflows/${workflow.id}/run`,
+      payload: { mode: 'manual', waitForCompletion: true },
+    });
+    expect(runRes.statusCode).toBe(200);
+    const run = runRes.json<{
+      status: string;
+      nodeExecutions: Array<{ output: Record<string, unknown> }>;
+    }>();
+    expect(run.status).toBe('completed');
+    const outputs = run.nodeExecutions.map((execution) => execution.output);
+    const parsed = outputs.find((output) => Array.isArray(output['headers']));
+    expect(parsed?.['count']).toBe(5);
+    const filtered = outputs.find((output) => output['removedCount'] === 1);
+    expect(filtered?.['itemCount']).toBe(4);
+    const aggregated = outputs.find((output) => Array.isArray(output['groups']));
+    const groups = (aggregated?.['groups'] ?? []) as Array<Record<string, unknown>>;
+    expect(groups.find((group) => group['key'] === 'core')).toMatchObject({
+      count: 3,
+      totalScore: 267,
+    });
+    expect(groups.find((group) => group['key'] === 'ops')).toMatchObject({
+      count: 1,
+      totalScore: 91,
+    });
+    expect(outputs[outputs.length - 1]?.['reportTitle']).toBe('Team Scorecard');
 
     await app.close();
     storage.close();

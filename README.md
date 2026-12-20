@@ -12,40 +12,49 @@ An open-source, self-hosted, node-based workflow automation platform with first-
 | `openrouter`        | `@breefer/provider-openrouter`        | OpenRouter API key (routes Claude, GPT, DeepSeek, Gemini, Llama)                |
 | `openai_compatible` | `@breefer/provider-openai-compatible` | Custom `baseUrl` + optional `apiKey` (Ollama, vLLM, LM Studio, LiteLLM, OpenAI) |
 
-## Included Nodes (12)
+## Included Nodes (27)
 
 - **Triggers**: `Manual Trigger`, `Webhook Trigger` (`POST/GET /api/webhooks/:workflowId`), `Schedule Trigger` (recurring interval runs via the built-in scheduler)
 - **HTTP/API**: `HTTP Request` (with SSRF private-IP protection)
 - **LLM**: `LLM Chat` (streaming, token/cost accounting, custom model override, server-side policy check)
 - **Logic/Flow**: `IF Condition` (`true`/`false` branch), `Switch Router` (`case1`/`case2`/`case3`/`default`), `For Each (Loop)` (`maxIterations` guard), `Merge Branches`, `Wait / Delay` (cancellable)
-- **Data Transform**: `JSON Transform` (`{{input.*}}` mapping)
-- **Utility**: `Code (JS)` (timeout-bounded `node:vm` transform)
+- **Data Transform**: `JSON Transform`, `Edit Fields (Set)`, `Filter Items`, `Sort Items`, `Aggregate Items`, `Split Out`, `Date & Time`, `Regex Extract`, `CSV Parse / Generate`
+- **Messaging**: `Slack Message`, `Discord Webhook`, `Telegram Message`, `ntfy Publish` (all via write-only credentials where required)
+- **Files**: `Read File`, `Write File` (sandboxed to `BREEFER_FILES_DIR`, path traversal blocked)
+- **Utility**: `Hash & Encode` (SHA/HMAC/Base64/hex/URL/UUID), `Code (JS)` (timeout-bounded `node:vm` transform)
 - **Custom**: create your own JavaScript nodes in the **Custom Nodes** tab (no restart or rebuild required)
 
-See the generated [Node Catalog](./docs/node-catalog.md) for full parameter tables.
+Open the **Node Library** screen to search and filter every built-in and custom node, inspect ports, parameter schemas, credentials, and examples, copy JSON/type definitions, and insert nodes straight into the active workflow. See the generated [Node Catalog](./docs/node-catalog.md) for full parameter tables.
 
 ## Key Capabilities
 
+- Node Library & data toolkit: searchable catalog screen with schema details and one-click insert, plus array/CSV/regex/date/crypto transformations and Slack, Discord, Telegram, and ntfy integrations
 - Visual node canvas: drag-and-drop, zoom/pan, snap-to-grid, multi-port branching, minimap, undo/redo, copy/paste, `Ctrl+K` command palette
 - Execution engine: retries with exponential backoff, per-node timeouts, `AbortSignal` cancellation, deterministic `dry_run`, replay from any node
 - Workflow-as-code: YAML export & import (`/api/workflows/:id/export`, `/api/workflows/import`)
 - n8n workflow import: paste/upload an n8n JSON export and convert nodes, branches, and connections automatically (`POST /api/workflows/import-n8n`) with a detailed warnings report
 - Custom JavaScript nodes: define node IDs, ports, typed parameter forms, credential bindings, and async code in the UI or API; stored in SQLite and registered live without rebuilding
 - Scheduled workflows: `Schedule Trigger` nodes are executed automatically by the server scheduler (disable with `BREEFER_SCHEDULER_ENABLED=false`)
-- MCP control server: 30 tools plus `breefer://` resources for AI agents/clients, returning JSON text + `structuredContent`
+- MCP control server: 32 tools plus `breefer://` resources for AI agents/clients, returning JSON text + `structuredContent`
+- Discover gallery: one-click workflow templates (9 runnable starters including CSV scorecards, API cleanup pipelines, and notification routing), plus a built-in MCP connect hub with copy-ready configs for Claude Desktop, Cursor, and Codex
+- Customizable UI studio: charcoal dark theme by default (charcoal/amber) with a full light theme, self-hosted Inter + JetBrains Mono, compact 4px spacing system, six accent presets plus a custom color picker, canvas patterns (dots/grid/blueprint/plain), node shape styles, density, text size, and reduced-motion toggle saved per browser
+- Navigation & dashboards: sidebar navigation with grouped sections, real-data Overview dashboard (executions, spend, system health), Provider & model management (including local Ollama/LM Studio/vLLM setup), Policy simulator, Run history inspector, Administration/backup-restore screen, and MCP server management screen
+- Canvas craft: category-colored node cards with SVG icons, drag-and-drop from the palette, drag-to-connect ports, fit-to-view, auto-arrange, clickable minimap, searchable/collapsible node groups, branch labels on conditional edges, live per-node execution states, and cancel active run
 - Version diff & rollback: automatic version snapshots with visual JSON diffing
 - Cost & latency analytics: live token and USD aggregations per workflow and per model
 - Envelope-encrypted credentials: AES-256-GCM per-credential DEK wrapped by `BREEFER_MASTER_KEY`, write-only API, automatic log/history redaction
-- Model policy engine: declarative `config/model-policy.yaml` + UI editor + server-side enforcement + audit log
+- Model policy engine: declarative `config/model-policy.yaml` + UI editor + server-side simulator + server-side enforcement + audit log
+- Portable backup & restore: JSON snapshot of workflows, custom nodes, and model policy via `/api/admin/backup` and `/api/admin/restore` (credentials stay encrypted in SQLite)
+- Lightweight self-hosting: single Node process serves API + built UI (`pnpm start`) with SQLite + scheduler; systemd unit tuned for 512 MB–1 GB VPS hosts; web bundle performance budget enforced in CI
 - Observability: structured JSON logs with correlation IDs and Prometheus `/api/metrics`
 - Internationalization: ICU MessageFormat (`locales/en.json`, `locales/ar.json` with RTL support) and Crowdin sync workflow
-- Themes: designed Light & Dark modes
+- Themes: designed Dark (default) & Light modes; no CDN or telemetry calls
 
 ## Quick Start
 
 ### Local Development
 
-Requirements: Node.js >= 22, pnpm >= 10.
+Requirements: Node.js >= 22, pnpm >= 10. Everything runs locally with SQLite — **no Vercel, Supabase, or cloud database/account is required** (the project has zero cloud-platform dependencies).
 
 ```bash
 pnpm setup        # cross-platform: creates data/ and .env with random BREEFER_MASTER_KEY
@@ -53,7 +62,7 @@ pnpm install
 pnpm dev          # starts API (http://localhost:4000) + Web UI (http://localhost:5173)
 ```
 
-MCP control server (30 tools + resources, for Claude Desktop, Antigravity, Codex, Cursor):
+MCP control server (32 tools + resources, for Claude Desktop, Antigravity, Codex, Cursor):
 
 ```bash
 pnpm build
@@ -67,12 +76,14 @@ Starts:
 - Web UI: `http://localhost:5173`
 - API Server: `http://localhost:4000` (`/api/health`, `/api/metrics`)
 
-### Production Build (Local)
+### Production Build (Local, Single Process)
 
 ```bash
 pnpm build
-pnpm start
+pnpm start       # UI + API on http://localhost:4000 (server serves packages/web/dist)
 ```
+
+For a 512 MB – 1 GB VPS, see the systemd unit in [`deploy/breefer-beacon.service`](./deploy/breefer-beacon.service) and the [Self-Hosting Guide](./docs/guides/self-hosting.md).
 
 ### Docker Compose
 
@@ -91,9 +102,12 @@ pnpm typecheck
 pnpm lint
 pnpm format:check
 pnpm build
+pnpm budget
 pnpm test
 pnpm docs:catalog
 ```
+
+`pnpm budget` fails CI if the web bundle exceeds its gzip/asset/font budgets or references an external CDN/telemetry host.
 
 ## Documentation
 
@@ -104,6 +118,7 @@ pnpm docs:catalog
 - [Add a Node in 15 Minutes](./docs/tutorials/add-node-in-15-minutes.md)
 - [Add a Provider in 15 Minutes](./docs/tutorials/add-provider-in-15-minutes.md)
 - [Custom JavaScript Nodes Guide](./docs/guides/custom-nodes.md)
+- [UI Customization & Discover Guide](./docs/guides/ui-customization.md)
 - [n8n Workflow Import Guide](./docs/guides/n8n-import.md)
 - [Generated Node Catalog](./docs/node-catalog.md)
 - [Localization & Crowdin Guide](./locales/README.md)

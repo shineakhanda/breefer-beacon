@@ -9,6 +9,7 @@ services:
       PORT: '4000'
       HOST: '0.0.0.0'
       NODE_ENV: 'production'
+      NODE_OPTIONS: '--max-old-space-size=384'
       BREEFER_DB_DRIVER: 'sqlite'
       BREEFER_SQLITE_PATH: '/data/breefer.db'
       BREEFER_MASTER_KEY: '${BREEFER_MASTER_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}'

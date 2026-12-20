@@ -7,6 +7,7 @@ import type {
   ParameterDefinition,
 } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
+import { PageHeader } from './ui/Primitives';
 
 interface CustomNodesViewProps {
   onChanged: () => void;
@@ -192,24 +193,18 @@ export function CustomNodesView({ onChanged }: CustomNodesViewProps) {
 
   return (
     <div className="page-container">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 'var(--text-lg)' }}>{t('custom.title')}</h2>
-          <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: 4 }}>
-            {t('custom.subtitle')}
-          </div>
-        </div>
-        <button type="button" className="btn" onClick={resetForm}>
-          {t('custom.new')}
-        </button>
-      </div>
+      <PageHeader
+        title={t('custom.title')}
+        description={t('custom.subtitle')}
+        actions={
+          <button type="button" className="btn btn-sm" onClick={resetForm}>
+            {t('custom.new')}
+          </button>
+        }
+      />
 
       {error && <div className="error-inline">{error}</div>}
-      {notice && (
-        <div className="badge badge-completed" style={{ padding: '8px 10px' }}>
-          {notice}
-        </div>
-      )}
+      {notice && <div className="success-inline">{notice}</div>}
 
       <form
         className="card"

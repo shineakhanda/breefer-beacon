@@ -66,6 +66,22 @@ importers:
         specifier: ^3.0.9
         version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
 
+  packages/nodes/array-tools:
+    dependencies:
+      '@breefer/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@breefer/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
+
   packages/nodes/code-eval:
     dependencies:
       '@breefer/core':
@@ -99,6 +115,22 @@ importers:
         version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/nodes/delay-wait:
+    dependencies:
+      '@breefer/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@breefer/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/nodes/file-tools:
     dependencies:
       '@breefer/core':
         specifier: workspace:*
@@ -210,6 +242,22 @@ importers:
         specifier: ^3.0.9
         version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
 
+  packages/nodes/notifications:
+    dependencies:
+      '@breefer/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@breefer/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
+
   packages/nodes/schedule-trigger:
     dependencies:
       '@breefer/core':
@@ -227,6 +275,22 @@ importers:
         version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/nodes/switch-router:
+    dependencies:
+      '@breefer/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@breefer/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+    devDependencies:
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.9
+        version: 3.2.7(@types/node@22.20.7)(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/nodes/text-tools:
     dependencies:
       '@breefer/core':
         specifier: workspace:*
@@ -359,6 +423,12 @@ importers:
       '@breefer/engine':
         specifier: workspace:*
         version: link:../engine
+      '@breefer/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@breefer/node-array-tools':
+        specifier: workspace:*
+        version: link:../nodes/array-tools
       '@breefer/node-code-eval':
         specifier: workspace:*
         version: link:../nodes/code-eval
@@ -368,6 +438,9 @@ importers:
       '@breefer/node-delay-wait':
         specifier: workspace:*
         version: link:../nodes/delay-wait
+      '@breefer/node-file-tools':
+        specifier: workspace:*
+        version: link:../nodes/file-tools
       '@breefer/node-http-request':
         specifier: workspace:*
         version: link:../nodes/http-request
@@ -386,12 +459,18 @@ importers:
       '@breefer/node-merge-combine':
         specifier: workspace:*
         version: link:../nodes/merge-combine
+      '@breefer/node-notifications':
+        specifier: workspace:*
+        version: link:../nodes/notifications
       '@breefer/node-schedule-trigger':
         specifier: workspace:*
         version: link:../nodes/schedule-trigger
       '@breefer/node-switch-router':
         specifier: workspace:*
         version: link:../nodes/switch-router
+      '@breefer/node-text-tools':
+        specifier: workspace:*
+        version: link:../nodes/text-tools
       '@breefer/node-webhook-trigger':
         specifier: workspace:*
         version: link:../nodes/webhook-trigger
@@ -441,6 +520,12 @@ importers:
 
   packages/web:
     dependencies:
+      '@fontsource/inter':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource/jetbrains-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
       intl-messageformat:
         specifier: ^10.7.16
         version: 10.7.18
@@ -1267,6 +1352,18 @@ packages:
     resolution:
       {
         integrity: sha512-eIGkG9XKQs0nyynatApA3EVrojHOuq4l6fhB4eeCk4PIOeadvOJz9/4w3vGI44Go17uaXOWEcPkaD8kuKm7g6Q==,
+      }
+
+  '@fontsource/inter@5.3.2':
+    resolution:
+      {
+        integrity: sha512-I+pXQo1WKffhFiryhbijhnUhoTYAy5WXaAXrRWe7VzMFEKUyQEnSrbNB3IogsYpw1rD0RUNm5SzrV5CCuBMQ7w==,
+      }
+
+  '@fontsource/jetbrains-mono@5.3.1':
+    resolution:
+      {
+        integrity: sha512-3OfoLKmS/+uhTMWUhJRlrzkw/1L0fFQ76nMa6KEa4XooF2vI1h8kFIf2G7LOt9GMiYnXWHBfFKwDjrpjqy/5bQ==,
       }
 
   '@formatjs/ecma402-abstract@2.3.6':
@@ -4184,6 +4281,10 @@ snapshots:
       '@lukeed/ms': 2.0.2
       fastify-plugin: 5.1.0
       toad-cache: 3.7.4
+
+  '@fontsource/inter@5.3.2': {}
+
+  '@fontsource/jetbrains-mono@5.3.1': {}
 
   '@formatjs/ecma402-abstract@2.3.6':
     dependencies:

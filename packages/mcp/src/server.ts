@@ -230,6 +230,23 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
     },
   },
   {
+    name: 'breefer_list_templates',
+    description: 'Lists built-in workflow templates from the Discover gallery.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'breefer_create_workflow_from_template',
+    description: 'Creates a new saved workflow from a built-in workflow template.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        templateId: { type: 'string' },
+        id: { type: 'string', description: 'Optional alias for templateId.' },
+      },
+      required: ['templateId'],
+    },
+  },
+  {
     name: 'breefer_run_workflow',
     description: 'Executes or dry-runs a workflow by ID.',
     inputSchema: {
@@ -374,7 +391,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   },
 ];
 
-const MCP_RESOURCES: readonly {
+export const MCP_RESOURCES: readonly {
   uri: string;
   name: string;
   description: string;
@@ -424,7 +441,7 @@ const MCP_RESOURCES: readonly {
   },
 ];
 
-const MCP_RESOURCE_TEMPLATES: readonly {
+export const MCP_RESOURCE_TEMPLATES: readonly {
   uriTemplate: string;
   name: string;
   description: string;
@@ -695,6 +712,20 @@ async function executeTool(
           { method: 'POST', body: JSON.stringify(body) },
           60_000,
         );
+        return toolResult(r.data, !r.ok);
+      }
+
+      case 'breefer_list_templates': {
+        const r = await callApi(fetchFn, baseUrl, '/api/templates');
+        return toolResult(r.data, !r.ok);
+      }
+
+      case 'breefer_create_workflow_from_template': {
+        const templateId = encodeURIComponent(asString(args['templateId']) || asString(args['id']));
+        const r = await callApi(fetchFn, baseUrl, `/api/templates/${templateId}/create`, {
+          method: 'POST',
+          body: '{}',
+        });
         return toolResult(r.data, !r.ok);
       }
 
