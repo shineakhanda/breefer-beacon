@@ -391,7 +391,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   },
 ];
 
-const MCP_RESOURCES: readonly {
+export const MCP_RESOURCES: readonly {
   uri: string;
   name: string;
   description: string;
@@ -441,7 +441,7 @@ const MCP_RESOURCES: readonly {
   },
 ];
 
-const MCP_RESOURCE_TEMPLATES: readonly {
+export const MCP_RESOURCE_TEMPLATES: readonly {
   uriTemplate: string;
   name: string;
   description: string;

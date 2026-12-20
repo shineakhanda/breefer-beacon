@@ -16,6 +16,7 @@ const baseEnv = {
   BREEFER_SQLITE_PATH: process.env['BREEFER_SQLITE_PATH'] ?? resolve(rootDir, 'data/breefer.db'),
   BREEFER_POLICY_FILE:
     process.env['BREEFER_POLICY_FILE'] ?? resolve(rootDir, 'config/model-policy.yaml'),
+  BREEFER_WEB_DIST: process.env['BREEFER_WEB_DIST'] ?? resolve(rootDir, 'packages/web/dist'),
 };
 
 function spawnPnpm(args, env) {
@@ -43,16 +44,12 @@ const serverProc =
       })
     : spawnPnpm(['--filter', '@breefer/server', 'exec', 'tsx', 'watch', 'src/index.ts'], baseEnv);
 
-const webArgs =
-  mode === 'start'
-    ? ['--filter', '@breefer/web', 'preview', '--port', '5173', '--host']
-    : ['--filter', '@breefer/web', 'dev'];
-
-const webProc = spawnPnpm(webArgs, baseEnv);
+// Production start serves the built UI from the API server on a single port (low-memory friendly).
+const webProc = mode === 'start' ? null : spawnPnpm(['--filter', '@breefer/web', 'dev'], baseEnv);
 
 function shutdown(signal) {
   serverProc.kill(signal);
-  webProc.kill(signal);
+  webProc?.kill(signal);
 }
 
 process.on('SIGINT', () => shutdown('SIGINT'));
@@ -60,12 +57,12 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 serverProc.on('exit', (code) => {
   if (code && code !== 0) {
-    webProc.kill();
+    webProc?.kill();
     process.exit(code);
   }
 });
 
-webProc.on('exit', (code) => {
+webProc?.on('exit', (code) => {
   if (code && code !== 0) {
     serverProc.kill();
     process.exit(code);

@@ -25,6 +25,7 @@ interface WorkflowCanvasProps {
   onRedo: () => void;
   onDropNode?: (nodeType: string, x: number, y: number) => void;
   onAutoArrange?: () => void;
+  nodeStates?: Record<string, { status: string; durationMs?: number }>;
 }
 
 interface ConnectingState {
@@ -247,7 +248,9 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     });
   };
 
-  const computeEdgePath = (edge: WorkflowEdge): { path: string } | null => {
+  const computeEdgePath = (
+    edge: WorkflowEdge,
+  ): { path: string; label?: { x: number; y: number; text: string } } | null => {
     const src = props.nodes.find((n) => n.id === edge.sourceNodeId);
     const dst = props.nodes.find((n) => n.id === edge.targetNodeId);
     if (!src || !dst) return null;
@@ -260,8 +263,18 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     const y2 = dst.position.y + NODE_HEIGHT / 2;
     const x2 = dst.position.x;
     const dx = Math.max(56, Math.abs(x2 - x1) * 0.5);
+    const hasBranch = outPorts.length > 1 || edge.sourcePort !== 'main';
     return {
       path: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
+      ...(hasBranch
+        ? {
+            label: {
+              x: (x1 + x2) / 2,
+              y: (y1 + y2) / 2 - 6,
+              text: edge.sourcePort,
+            },
+          }
+        : {}),
     };
   };
 
@@ -369,6 +382,16 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                   style={{ pointerEvents: 'none' }}
                   markerEnd={`url(#${selected ? 'beacon-arrow-selected' : 'beacon-arrow'})`}
                 />
+                {geometry.label && (
+                  <text
+                    className="edge-label"
+                    x={geometry.label.x}
+                    y={geometry.label.y}
+                    textAnchor="middle"
+                  >
+                    {geometry.label.text}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -391,6 +414,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
           const outputs = def?.outputs ?? [{ name: 'main', type: 'json' }];
           const hasInputs = inputs.length > 0;
           const hasOutputs = outputs.length > 0;
+          const runtime = props.nodeStates?.[node.id];
 
           return (
             <div
@@ -399,6 +423,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
               tabIndex={0}
               aria-label={node.name}
               aria-pressed={isSelected}
+              data-status={runtime?.status}
               className={`canvas-node cat-${slug}${isSelected ? ' selected' : ''}${
                 def?.custom ? ' custom' : ''
               }`}
@@ -434,6 +459,15 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                   <span className="node-title">{node.name}</span>
                   <span className="node-category">{category || node.type}</span>
                 </div>
+                {runtime && (
+                  <span
+                    className="node-status-dot"
+                    data-status={runtime.status}
+                    title={`${runtime.status}${
+                      runtime.durationMs !== undefined ? ` · ${runtime.durationMs} ms` : ''
+                    }`}
+                  />
+                )}
               </div>
               <div className="canvas-node-body">
                 <span className="node-type-chip">{nodeTypeLabel(node.type)}</span>

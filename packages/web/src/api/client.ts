@@ -1,17 +1,22 @@
 import type {
+  AdminSystemInfo,
   AnalyticsCostsResponse,
   AuditLogEntry,
+  BackupSnapshot,
   CredentialRecord,
   CredentialTypeItem,
   CustomNodeRecord,
   CustomNodeSpecInput,
   CustomNodeTestResponse,
   ExecutionRun,
+  McpServerInfo,
   ModelPolicyConfig,
   N8nImportResponse,
   NodeCatalogItem,
   PaginatedResult,
+  PolicySimulationResult,
   ProviderCatalogItem,
+  RestoreResponse,
   WorkflowDefinition,
   WorkflowTemplateItem,
   WorkflowVersion,
@@ -158,20 +163,30 @@ export const api = {
       },
     ),
 
-  listRuns: (params: { limit?: number; offset?: number; status?: string } = {}) => {
+  listRuns: (
+    params: { limit?: number; offset?: number; status?: string; workflowId?: string } = {},
+  ) => {
     const q = new URLSearchParams({
       limit: String(params.limit ?? 20),
       offset: String(params.offset ?? 0),
     });
     if (params.status) q.set('status', params.status);
+    if (params.workflowId) q.set('workflowId', params.workflowId);
     return requestJson<PaginatedResult<ExecutionRun>>(`/api/runs?${q.toString()}`);
   },
   getRun: (runId: string) => requestJson<ExecutionRun>(`/api/runs/${encodeURIComponent(runId)}`),
+  cancelRun: (runId: string) =>
+    requestJson<{ cancelled: boolean; reason?: string }>(
+      `/api/runs/${encodeURIComponent(runId)}/cancel`,
+      { method: 'POST', body: '{}' },
+    ),
 
   getAnalyticsCosts: () => requestJson<AnalyticsCostsResponse>('/api/analytics/costs'),
 
-  listCredentials: () =>
-    requestJson<PaginatedResult<CredentialRecord>>('/api/credentials?limit=50&offset=0'),
+  listCredentials: (limit = 50, offset = 0) =>
+    requestJson<PaginatedResult<CredentialRecord>>(
+      `/api/credentials?limit=${limit}&offset=${offset}`,
+    ),
   createCredential: (payload: { name: string; type: string; data: Record<string, string> }) =>
     requestJson<CredentialRecord>('/api/credentials', {
       method: 'POST',
@@ -193,6 +208,29 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(policy),
     }),
-  listAuditLogs: () =>
-    requestJson<PaginatedResult<AuditLogEntry>>('/api/audit-logs?limit=50&offset=0'),
+  listAuditLogs: (limit = 50, offset = 0) =>
+    requestJson<PaginatedResult<AuditLogEntry>>(`/api/audit-logs?limit=${limit}&offset=${offset}`),
+  simulateModelPolicy: (payload: {
+    provider: string;
+    model: string;
+    workflowId?: string;
+    policy?: ModelPolicyConfig;
+  }) =>
+    requestJson<PolicySimulationResult>('/api/policies/models/simulate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminSystem: () => requestJson<AdminSystemInfo>('/api/admin/system'),
+  getAdminMcp: () => requestJson<McpServerInfo>('/api/admin/mcp'),
+  downloadAdminBackup: async () => {
+    const res = await fetch('/api/admin/backup');
+    if (!res.ok) throw new Error(`Backup export failed (${res.status})`);
+    return (await res.json()) as BackupSnapshot;
+  },
+  restoreAdminBackup: (backup: unknown) =>
+    requestJson<RestoreResponse>('/api/admin/restore', {
+      method: 'POST',
+      body: JSON.stringify({ backup }),
+    }),
 };

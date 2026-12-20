@@ -292,6 +292,166 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
       edge('data-e3', 'data-loop', 'main', 'data-report'),
     ],
   },
+  {
+    id: 'csv-team-scorecard',
+    name: 'CSV Team Scorecard',
+    description:
+      'Parses inline CSV, filters passing scores, sorts descending, aggregates by team, and builds a clean report.',
+    category: 'Data',
+    icon: 'csv',
+    tags: ['CSV', 'Aggregate', 'Report'],
+    nodes: [
+      node('csv-trigger', 'breefer.manualTrigger', 'Sample CSV Payload', 80, 140, {
+        defaultPayload: {
+          csv: 'name,team,score\nAda,core,95\nGrace,core,88\nLinus,ops,72\nMargaret,ops,91\nAlan,core,84',
+        },
+      }),
+      node('csv-parse', 'breefer.csv', 'Parse CSV', 340, 140, {
+        operation: 'parse',
+        inputField: 'csv',
+        itemsField: 'items',
+        delimiter: ',',
+        hasHeader: true,
+      }),
+      node('csv-filter', 'breefer.filterItems', 'Keep Scores >= 80', 600, 140, {
+        itemsField: 'items',
+        conditions: [{ field: 'score', operator: 'gte', value: 80 }],
+        matchMode: 'all',
+      }),
+      node('csv-sort', 'breefer.sortItems', 'Sort By Score', 860, 140, {
+        itemsField: 'items',
+        field: 'score',
+        direction: 'desc',
+        valueType: 'number',
+        limit: 0,
+      }),
+      node('csv-agg', 'breefer.aggregateItems', 'Aggregate Teams', 1120, 140, {
+        itemsField: 'items',
+        groupBy: 'team',
+        aggregations: [
+          { operation: 'count', alias: 'count' },
+          { operation: 'sum', field: 'score', alias: 'totalScore' },
+          { operation: 'avg', field: 'score', alias: 'avgScore' },
+        ],
+        outputField: 'groups',
+      }),
+      node('csv-report', 'breefer.editFields', 'Build Report', 1380, 140, {
+        fields: {
+          reportTitle: 'Team Scorecard',
+          groupCount: '{{input.groupCount}}',
+          groups: '{{input.groups}}',
+        },
+        keepInput: false,
+        removeFields: '',
+      }),
+    ],
+    edges: [
+      edge('csv-e1', 'csv-trigger', 'main', 'csv-parse'),
+      edge('csv-e2', 'csv-parse', 'main', 'csv-filter'),
+      edge('csv-e3', 'csv-filter', 'main', 'csv-sort'),
+      edge('csv-e4', 'csv-sort', 'main', 'csv-agg'),
+      edge('csv-e5', 'csv-agg', 'main', 'csv-report'),
+    ],
+  },
+  {
+    id: 'ops-alert-ntfy',
+    name: 'Operator Alert → ntfy',
+    description:
+      'Normalizes an alert payload, checks severity with a conditional branch, publishes critical alerts to ntfy, and archives the rest.',
+    category: 'Messaging',
+    icon: 'bell',
+    tags: ['Alerts', 'ntfy', 'Branching'],
+    nodes: [
+      node('ntfy-trigger', 'breefer.manualTrigger', 'Sample Alert', 80, 160, {
+        defaultPayload: { message: 'CPU at 92% on vps-1', severity: 'critical' },
+      }),
+      node('ntfy-edit', 'breefer.editFields', 'Format Alert Text', 340, 160, {
+        fields: { alertText: '[{{input.severity}}] {{input.message}}' },
+        keepInput: true,
+        removeFields: '',
+      }),
+      node('ntfy-if', 'breefer.ifCondition', 'Critical?', 600, 160, {
+        leftValue: '{{input.severity}}',
+        operator: 'equals',
+        rightValue: 'critical',
+      }),
+      node('ntfy-send', 'breefer.ntfyPublish', 'Publish ntfy Alert', 880, 80, {
+        serverUrl: 'https://ntfy.sh',
+        topic: 'breefer-alerts',
+        message: '{{input.alertText}}',
+        title: 'Breefer Beacon Alert',
+        priority: '5',
+        tags: 'warning,computer',
+        click: '',
+      }),
+      node('ntfy-archive', 'breefer.jsonTransform', 'Archive Non-Critical', 880, 260, {
+        template: {
+          archived: true,
+          severity: '{{input.severity}}',
+          message: '{{input.message}}',
+        },
+      }),
+    ],
+    edges: [
+      edge('ntfy-e1', 'ntfy-trigger', 'main', 'ntfy-edit'),
+      edge('ntfy-e2', 'ntfy-edit', 'main', 'ntfy-if'),
+      edge('ntfy-e3', 'ntfy-if', 'true', 'ntfy-send'),
+      edge('ntfy-e4', 'ntfy-if', 'false', 'ntfy-archive'),
+    ],
+  },
+  {
+    id: 'api-results-cleanup',
+    name: 'API Results Cleanup',
+    description:
+      'Extracts a nested API results array, filters active records, sorts by metric, and emits a compact summary.',
+    category: 'Data',
+    icon: 'filter',
+    tags: ['API', 'Filter', 'Sort'],
+    nodes: [
+      node('cleanup-trigger', 'breefer.manualTrigger', 'Sample API Response', 80, 140, {
+        defaultPayload: {
+          data: {
+            results: [
+              { id: 1, name: 'Alpha', status: 'active', metric: 42 },
+              { id: 2, name: 'Beta', status: 'paused', metric: 77 },
+              { id: 3, name: 'Gamma', status: 'active', metric: 91 },
+              { id: 4, name: 'Delta', status: 'active', metric: 18 },
+            ],
+          },
+        },
+      }),
+      node('cleanup-split', 'breefer.splitOut', 'Extract Results', 340, 140, {
+        sourceField: 'data.results',
+        targetField: 'items',
+      }),
+      node('cleanup-filter', 'breefer.filterItems', 'Only Active', 600, 140, {
+        itemsField: 'items',
+        conditions: [{ field: 'status', operator: 'equals', value: 'active' }],
+        matchMode: 'all',
+      }),
+      node('cleanup-sort', 'breefer.sortItems', 'Top Metrics', 860, 140, {
+        itemsField: 'items',
+        field: 'metric',
+        direction: 'desc',
+        valueType: 'number',
+        limit: 10,
+      }),
+      node('cleanup-output', 'breefer.editFields', 'Build Summary', 1120, 140, {
+        fields: {
+          totalActive: '{{input.itemCount}}',
+          items: '{{input.items}}',
+        },
+        keepInput: false,
+        removeFields: '',
+      }),
+    ],
+    edges: [
+      edge('cleanup-e1', 'cleanup-trigger', 'main', 'cleanup-split'),
+      edge('cleanup-e2', 'cleanup-split', 'main', 'cleanup-filter'),
+      edge('cleanup-e3', 'cleanup-filter', 'main', 'cleanup-sort'),
+      edge('cleanup-e4', 'cleanup-sort', 'main', 'cleanup-output'),
+    ],
+  },
 ];
 
 export function findTemplate(templateId: string): WorkflowTemplate | undefined {

@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import type { WorkflowDefinition, WorkflowTemplateItem } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
 import { NodeIcon } from './NodeIcon';
+import { PageHeader } from './ui/Primitives';
 
 interface TemplatesViewProps {
   onCreated: (workflow: WorkflowDefinition) => void;
@@ -113,18 +114,20 @@ export function TemplatesView({ onCreated }: TemplatesViewProps) {
 
   return (
     <div className="page-container discover-page">
-      <header className="discover-hero">
-        <div className="eyebrow">{t('discover.eyebrow')}</div>
-        <h2>{t('discover.title')}</h2>
-        <p>{t('discover.subtitle')}</p>
-        <div className="discover-stats">
-          <span className="stat-pill">
-            {t('discover.statTemplates', { count: templates.length })}
-          </span>
-          <span className="stat-pill">{t('discover.statNodes')}</span>
-          <span className="stat-pill">{t('discover.statMcp')}</span>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow={t('discover.eyebrow')}
+        title={t('discover.title')}
+        description={t('discover.subtitle')}
+        actions={
+          <div className="discover-stats" style={{ marginTop: 0 }}>
+            <span className="stat-pill">
+              {t('discover.statTemplates', { count: templates.length })}
+            </span>
+            <span className="stat-pill">{t('discover.statNodes')}</span>
+            <span className="stat-pill">{t('discover.statMcp')}</span>
+          </div>
+        }
+      />
 
       {error && <div className="error-inline">{error}</div>}
 
