@@ -1729,6 +1729,86 @@ button {
   justify-content: flex-end;
 }
 
+.canvas-wrapper.is-connecting {
+  cursor: crosshair;
+}
+
+.canvas-wrapper.is-connecting .port-btn.port-in {
+  background: var(--accent);
+  transform: translateY(-50%) scale(1.25);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.canvas-wrapper.is-connecting .port-btn.port-in::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+}
+
+.canvas-edge.connecting {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-dasharray: 7 6;
+  animation: dash-flow 650ms linear infinite;
+}
+
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+
+.minimap {
+  cursor: pointer;
+}
+
+.minimap svg {
+  display: block;
+}
+
+.custom-accent-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.color-input {
+  width: 44px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  cursor: pointer;
+}
+
+[data-canvas='grid'] .appearance-preview {
+  background-image:
+    linear-gradient(to right, var(--canvas-dot) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--canvas-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+[data-canvas='blueprint'] .appearance-preview {
+  background-image:
+    linear-gradient(rgba(59, 130, 246, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59, 130, 246, 0.16) 1px, transparent 1px),
+    linear-gradient(rgba(59, 130, 246, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59, 130, 246, 0.07) 1px, transparent 1px);
+  background-size:
+    90px 90px,
+    90px 90px,
+    18px 18px,
+    18px 18px;
+}
+
+[data-canvas='plain'] .appearance-preview {
+  background-image: none;
+}
+
 /* Density overrides */
 [data-density='compact'] .panel-header {
   padding: 7px 10px;

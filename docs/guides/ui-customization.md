@@ -6,25 +6,28 @@ Breefer Beacon ships a distinct, customizable studio interface that runs the sam
 
 Open the gear button in the top bar to customize the interface. Every setting applies live and is saved in your browser (`localStorage` key `breefer.ui`):
 
-| Setting           | Options                                          |
-| ----------------- | ------------------------------------------------ |
-| Theme mode        | Light (warm ink & parchment) or Dark (deep navy) |
-| Accent color      | Beacon, Teal, Violet, Rose, Ocean, Lime          |
-| Canvas pattern    | Dots, Grid, Blueprint, Plain                     |
-| Node shape        | Rounded, Soft, Sharp                             |
-| Interface density | Cozy or Compact                                  |
-| Text size         | Small, Medium, Large                             |
-| Motion            | Enable or disable transitions/animations         |
+| Setting           | Options                                                                         |
+| ----------------- | ------------------------------------------------------------------------------- |
+| Theme mode        | Light (warm ink & parchment) or Dark (deep navy)                                |
+| Accent color      | Beacon, Teal, Violet, Rose, Ocean, Lime, or a custom color via the color picker |
+| Canvas pattern    | Dots, Grid, Blueprint, Plain                                                    |
+| Node shape        | Rounded, Soft, Sharp                                                            |
+| Interface density | Cozy or Compact                                                                 |
+| Text size         | Small, Medium, Large                                                            |
+| Motion            | Enable or disable transitions/animations                                        |
 
 **Reset defaults** restores the Beacon palette, dots canvas, soft nodes, cozy density, medium text, and motion enabled.
 
 ## Canvas Workflow
 
 - **Drag and drop** nodes from the left palette directly onto the canvas, or click a node to add it near the center.
+- **Connect ports** by dragging an output port to a target input port, or click an output port then click a target input port.
 - **Search** workflows and nodes from the sidebar search fields; palette categories are collapsible.
 - **Fit view** frames all nodes in the visible canvas; **Auto-arrange** lays out nodes left-to-right by graph depth.
 - **Zoom** with the − / + controls (percentage readout shown), toggle the **minimap**, and toggle **snap to grid**.
-- Selected edges glow with an accent arrow marker and have a wide click target for easy selection.
+- **Minimap navigation**: click anywhere on the minimap to center the canvas there; the accent rectangle shows the visible viewport.
+- Selected edges glow with an accent arrow marker and have a wide click target; press `Delete` to remove the selected edge.
+- Press `Escape` to close the Appearance, Version History, and Command Palette dialogs.
 - Node cards show category-colored accents, SVG icons, and port labels for multi-port branching nodes.
 
 ## Keyboard Shortcuts

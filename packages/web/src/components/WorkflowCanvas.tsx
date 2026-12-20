@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import type { NodeCatalogItem, WorkflowEdge, WorkflowNode } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
 import { categorySlug, nodeTypeLabel } from '../utils/category';
@@ -27,6 +27,15 @@ interface WorkflowCanvasProps {
   onAutoArrange?: () => void;
 }
 
+interface ConnectingState {
+  sourceNodeId: string;
+  sourcePort: string;
+  startX: number;
+  startY: number;
+  cursorX: number;
+  cursorY: number;
+}
+
 const NODE_WIDTH = 236;
 const NODE_HEIGHT = 84;
 const GRID_SIZE = 20;
@@ -47,15 +56,45 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 30, y: 24 });
+  const [viewport, setViewport] = useState({ width: 800, height: 500 });
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [showMinimap, setShowMinimap] = useState(true);
   const [pendingSource, setPendingSource] = useState<{ nodeId: string; port: string } | null>(null);
+  const [connecting, setConnecting] = useState<ConnectingState | null>(null);
 
   const dragStateRef = useRef<
     | { kind: 'node'; nodeId: string; startX: number; startY: number; origX: number; origY: number }
     | { kind: 'pan'; startX: number; startY: number; origPanX: number; origPanY: number }
     | null
   >(null);
+  const connectDragRef = useRef<{ sourceNodeId: string; sourcePort: string } | null>(null);
+  const connectStartClientRef = useRef<{ x: number; y: number } | null>(null);
+  const connectMovedRef = useRef(false);
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+    const update = () => {
+      setViewport({ width: element.clientWidth, height: element.clientHeight });
+    };
+    update();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    observer?.observe(element);
+    window.addEventListener('resize', update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  const toGraphCoords = (clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: (clientX - rect.left - pan.x) / zoom,
+      y: (clientY - rect.top - pan.y) / zoom,
+    };
+  };
 
   const handleCanvasMouseDown = (e: MouseEvent<HTMLDivElement>) => {
     if (e.target === e.currentTarget || (e.target as HTMLElement).dataset['canvasBg'] === 'true') {
@@ -73,6 +112,18 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   };
 
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    if (connectDragRef.current) {
+      const startClient = connectStartClientRef.current;
+      if (startClient && Math.hypot(e.clientX - startClient.x, e.clientY - startClient.y) > 6) {
+        connectMovedRef.current = true;
+      }
+      if (connectMovedRef.current) {
+        const cursor = toGraphCoords(e.clientX, e.clientY);
+        setConnecting((prev) => (prev ? { ...prev, cursorX: cursor.x, cursorY: cursor.y } : prev));
+      }
+      return;
+    }
+
     const drag = dragStateRef.current;
     if (!drag) return;
     if (drag.kind === 'pan') {
@@ -92,6 +143,11 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   };
 
   const handleMouseUp = () => {
+    if (connectDragRef.current) {
+      connectDragRef.current = null;
+      connectStartClientRef.current = null;
+      setConnecting(null);
+    }
     dragStateRef.current = null;
   };
 
@@ -119,8 +175,8 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
 
   const handleFitView = () => {
     const rect = containerRef.current?.getBoundingClientRect();
-    const width = rect?.width ?? 800;
-    const height = rect?.height ?? 500;
+    const width = rect?.width ?? viewport.width;
+    const height = rect?.height ?? viewport.height;
     if (props.nodes.length === 0) {
       setZoom(1);
       setPan({ x: 30, y: 24 });
@@ -154,7 +210,44 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
 
   const catalogById = new Map(props.catalog.map((c) => [c.id, c]));
 
-  const computeEdgePath = (edge: WorkflowEdge): { path: string; category: string } | null => {
+  const minimapBounds = (() => {
+    if (props.nodes.length === 0) {
+      return { x: -300, y: -200, width: 1600, height: 1000 };
+    }
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const node of props.nodes) {
+      minX = Math.min(minX, node.position.x);
+      minY = Math.min(minY, node.position.y);
+      maxX = Math.max(maxX, node.position.x + NODE_WIDTH);
+      maxY = Math.max(maxY, node.position.y + NODE_HEIGHT);
+    }
+    const pad = 260;
+    return {
+      x: minX - pad,
+      y: minY - pad,
+      width: Math.max(800, maxX - minX + pad * 2),
+      height: Math.max(500, maxY - minY + pad * 2),
+    };
+  })();
+
+  const handleMinimapClick = (e: MouseEvent<HTMLDivElement>) => {
+    const svg = e.currentTarget.querySelector('svg');
+    const mapRect = svg?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
+    if (mapRect.width === 0 || mapRect.height === 0) return;
+    const nx = (e.clientX - mapRect.left) / mapRect.width;
+    const ny = (e.clientY - mapRect.top) / mapRect.height;
+    const graphX = minimapBounds.x + nx * minimapBounds.width;
+    const graphY = minimapBounds.y + ny * minimapBounds.height;
+    setPan({
+      x: Math.round(viewport.width / 2 - graphX * zoom),
+      y: Math.round(viewport.height / 2 - graphY * zoom),
+    });
+  };
+
+  const computeEdgePath = (edge: WorkflowEdge): { path: string } | null => {
     const src = props.nodes.find((n) => n.id === edge.sourceNodeId);
     const dst = props.nodes.find((n) => n.id === edge.targetNodeId);
     if (!src || !dst) return null;
@@ -169,14 +262,23 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     const dx = Math.max(56, Math.abs(x2 - x1) * 0.5);
     return {
       path: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
-      category: srcDef?.category ?? '',
     };
   };
+
+  const connectingPath = (() => {
+    if (!connecting) return null;
+    const dx = Math.max(56, Math.abs(connecting.cursorX - connecting.startX) * 0.5);
+    return `M ${connecting.startX} ${connecting.startY} C ${
+      connecting.startX + dx
+    } ${connecting.startY}, ${connecting.cursorX - dx} ${connecting.cursorY}, ${
+      connecting.cursorX
+    } ${connecting.cursorY}`;
+  })();
 
   return (
     <div
       ref={containerRef}
-      className="canvas-wrapper"
+      className={`canvas-wrapper${connecting ? ' is-connecting' : ''}`}
       role="region"
       aria-label={t('nav.editor')}
       onMouseDown={handleCanvasMouseDown}
@@ -193,7 +295,13 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
         </div>
       )}
 
-      {pendingSource && <div className="canvas-connect-hint">{t('canvas.connectHint')}</div>}
+      {pendingSource && !connecting && (
+        <div className="canvas-connect-hint">{t('canvas.connectHint')}</div>
+      )}
+      {connecting && <div className="canvas-connect-hint">{t('canvas.dragConnectHint')}</div>}
+      {!pendingSource && !connecting && props.selectedEdgeId && (
+        <div className="canvas-connect-hint">{t('canvas.edgeSelectedHint')}</div>
+      )}
 
       <div
         data-canvas-bg="true"
@@ -264,6 +372,14 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
               </g>
             );
           })}
+          {connectingPath && (
+            <path
+              d={connectingPath}
+              className="canvas-edge connecting"
+              style={{ pointerEvents: 'none' }}
+              markerEnd="url(#beacon-arrow-selected)"
+            />
+          )}
         </svg>
 
         {props.nodes.map((node) => {
@@ -330,6 +446,22 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                   title="Input port"
                   aria-label={`${node.name} input port`}
                   onMouseDown={(e) => e.stopPropagation()}
+                  onMouseUp={(e) => {
+                    e.stopPropagation();
+                    const drag = connectDragRef.current;
+                    if (drag && drag.sourceNodeId !== node.id) {
+                      props.onConnect(
+                        drag.sourceNodeId,
+                        drag.sourcePort,
+                        node.id,
+                        inputs[0]?.name ?? 'main',
+                      );
+                      connectMovedRef.current = false;
+                    }
+                    connectDragRef.current = null;
+                    connectStartClientRef.current = null;
+                    setConnecting(null);
+                  }}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (pendingSource && pendingSource.nodeId !== node.id) {
@@ -349,7 +481,8 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                 outputs.map((outPort, idx) => {
                   const active =
                     pendingSource?.nodeId === node.id && pendingSource?.port === outPort.name;
-                  const top = outputPortY(idx, outputs.length) - 7;
+                  const portY = outputPortY(idx, outputs.length);
+                  const top = portY - 7;
                   return (
                     <div key={outPort.name}>
                       {outputs.length > 1 && (
@@ -361,11 +494,34 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                         type="button"
                         className={`port-btn port-out${active ? ' active' : ''}`}
                         style={{ top }}
-                        title={`Output port: ${outPort.name}`}
+                        title={`Drag to an input port or click to start a connection (${outPort.name})`}
                         aria-label={`${node.name} output port ${outPort.name}`}
-                        onMouseDown={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          const cursor = toGraphCoords(e.clientX, e.clientY);
+                          connectDragRef.current = {
+                            sourceNodeId: node.id,
+                            sourcePort: outPort.name,
+                          };
+                          connectStartClientRef.current = { x: e.clientX, y: e.clientY };
+                          connectMovedRef.current = false;
+                          dragStateRef.current = null;
+                          setPendingSource(null);
+                          setConnecting({
+                            sourceNodeId: node.id,
+                            sourcePort: outPort.name,
+                            startX: node.position.x + NODE_WIDTH,
+                            startY: node.position.y + portY,
+                            cursorX: cursor.x,
+                            cursorY: cursor.y,
+                          });
+                        }}
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (connectMovedRef.current) {
+                            connectMovedRef.current = false;
+                            return;
+                          }
                           setPendingSource((prev) =>
                             prev?.nodeId === node.id && prev?.port === outPort.name
                               ? null
@@ -442,8 +598,26 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       </div>
 
       {showMinimap && (
-        <div className="minimap" aria-label={t('canvas.minimap')}>
-          <svg width="160" height="96" viewBox="0 0 1600 1000">
+        <div
+          className="minimap"
+          role="button"
+          tabIndex={0}
+          aria-label={t('canvas.minimap')}
+          title={t('canvas.minimapHint')}
+          onClick={handleMinimapClick}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleFitView();
+            }
+          }}
+        >
+          <svg
+            width="100%"
+            height="100%"
+            viewBox={`${minimapBounds.x} ${minimapBounds.y} ${minimapBounds.width} ${minimapBounds.height}`}
+            preserveAspectRatio="none"
+          >
             {props.edges.map((edge) => {
               const src = props.nodes.find((n) => n.id === edge.sourceNodeId);
               const dst = props.nodes.find((n) => n.id === edge.targetNodeId);
@@ -451,12 +625,12 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
               return (
                 <line
                   key={edge.id}
-                  x1={Math.max(0, src.position.x) + NODE_WIDTH / 2}
-                  y1={Math.max(0, src.position.y) + NODE_HEIGHT / 2}
-                  x2={Math.max(0, dst.position.x) + NODE_WIDTH / 2}
-                  y2={Math.max(0, dst.position.y) + NODE_HEIGHT / 2}
+                  x1={src.position.x + NODE_WIDTH / 2}
+                  y1={src.position.y + NODE_HEIGHT / 2}
+                  x2={dst.position.x + NODE_WIDTH / 2}
+                  y2={dst.position.y + NODE_HEIGHT / 2}
                   stroke="var(--border-strong)"
-                  strokeWidth={8}
+                  strokeWidth={10}
                   opacity={0.5}
                 />
               );
@@ -467,8 +641,8 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                 <rect
                   key={n.id}
                   className={`cat-${categorySlug(def?.category ?? '')}`}
-                  x={Math.max(0, n.position.x)}
-                  y={Math.max(0, n.position.y)}
+                  x={n.position.x}
+                  y={n.position.y}
                   width={NODE_WIDTH}
                   height={NODE_HEIGHT}
                   rx={14}
@@ -476,6 +650,18 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                 />
               );
             })}
+            <rect
+              x={-pan.x / zoom}
+              y={-pan.y / zoom}
+              width={viewport.width / zoom}
+              height={viewport.height / zoom}
+              fill="color-mix(in srgb, var(--accent) 12%, transparent)"
+              stroke="var(--accent)"
+              strokeWidth={1.5}
+              vectorEffect="non-scaling-stroke"
+              rx={6}
+              pointerEvents="none"
+            />
           </svg>
         </div>
       )}
